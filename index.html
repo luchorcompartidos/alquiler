@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="v0.0.3">
+<meta name="app-version" content="v0.0.4">
 <title>Calculadora de Alquiler</title>
 <meta name="description" content="Calculadora de aumentos de alquiler en Argentina: IPC, ICL y otros índices, frecuencia de ajuste y proyección con índices estimados.">
 <meta name="theme-color" content="#2370cd">
@@ -119,6 +119,15 @@ details summary{cursor:pointer;font-weight:600}
 .ctbl input.monto{width:100px;min-height:30px;padding:3px 6px;text-align:right;font-size:13px}
 .ctbl input.man{background:var(--c-man);font-weight:700}
 .ctbl .scroll,.crono .scroll{max-height:75vh}
+.ref{display:inline-block;margin-top:3px;font-size:12px;color:var(--tx);white-space:nowrap;border:1px dashed var(--tx2);border-radius:6px;padding:0 5px}
+.ref i{font-style:normal;color:var(--tx2)}
+.ctbl td.po.acu{font-size:12px;color:var(--tx);font-weight:600}
+.rtbl td,.rtbl th{white-space:nowrap}
+.rtbl th.g{border-left:2px solid var(--bd)}
+.rtbl td.g{border-left:2px solid var(--bd)}
+.rtbl .pos{color:var(--c-up,#b4471c)}
+.rtbl .neg{color:var(--c-dn,#1d7a46)}
+.rtbl tfoot td{font-weight:700;border-top:2px solid var(--bd)}
 @media (min-width:1000px){.tres{grid-template-columns:repeat(2,minmax(0,1fr))}main,.top,nav{max-width:1500px}}
 @media (max-width:640px){main{padding:10px}.card{padding:12px}.kpi .v{font-size:19px}.vtbl{font-size:13px}.vtbl th,.vtbl td{padding:6px 4px}.ctbl{font-size:12px}.ctbl th,.ctbl td{padding:3px 3px}.ctbl td:first-child{min-width:64px}.ctbl td:first-child .mut{white-space:normal}.ctbl td:nth-child(2) .mut{display:none}.ctbl .tag{font-size:9px;padding:0 3px}.ctbl input.monto{width:84px;font-size:12px}.ctbl input.pm{width:50px;font-size:12px}.crono .scroll{max-height:none}}
 @media print{header,nav,.noprint,.btn{display:none!important}body{background:#fff}.card{border:0;padding:0}.scroll{max-height:none!important}.tres{grid-template-columns:1fr!important}}
@@ -131,6 +140,7 @@ details summary{cursor:pointer;font-weight:600}
   </div>
   <nav id="tabs">
     <button data-tab="contratos" class="on">Contratos</button>
+    <button data-tab="resumen">Resumen</button>
     <button data-tab="indices">Índices</button>
     <button data-tab="ajustes">Ajustes</button>
     <button data-tab="ayuda">Cómo se calcula</button>
@@ -138,6 +148,7 @@ details summary{cursor:pointer;font-weight:600}
 </header>
 <main>
   <section id="v-contratos"></section>
+  <section id="v-resumen" class="hide"></section>
   <section id="v-indices" class="hide"></section>
   <section id="v-ajustes" class="hide"></section>
   <section id="v-ayuda" class="hide"></section>
@@ -404,14 +415,14 @@ function vContratos() {
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Cronogramas</h2>
       <div class="row noprint"><button class="btn sm" data-a="csv">Exportar CSV</button><button class="btn sm" data-a="imprimir">Imprimir</button></div></div>
     <p class="mut">Las cuatro versiones conviven: cada ajuste muestra, mes por mes, el % del índice que toma. Donde el % se puede editar, la columna «% original» muestra el valor del índice y «% editado» el que usa el cálculo. ${cat.tipo === "fijo" ? "" : "Etiquetas: <span class=\"tag real\">Of.</span> oficial · <span class=\"tag\">Man.</span> cargado a mano en Índices · <span class=\"tag est\">Est.</span> estimado · <span class=\"tag est\">Rep.</span> repite el último publicado · <span class=\"tag aj\">Aj.</span> ajustado en este contrato."}</p>
-    <div class="tres">${Object.keys(VERS).map(x => tablaCrono(c, RV[x], x, estadoVer[x])).join("")}</div>
+    <div class="tres">${Object.keys(VERS).map(x => tablaCrono(c, RV[x], x, estadoVer[x], RV.calc)).join("")}</div>
   </div>`;
   grafico(c, R, RV);
 }
 
 const SRC_T = { oficial: ["Of.", "real", "oficial"], manual: ["Man.", "", "cargado a mano en Índices"], estim: ["Est.", "est", "estimado"], replica: ["Rep.", "est", "repite el último publicado"], sindato: ["S/d", "est", "sin dato"], ajustado: ["Aj.", "aj", "ajustado en este contrato"] };
 const pctCel = v => v == null ? "" : String(Math.round(v * 10000) / 10000).replace(".", ",");
-function tablaCrono(c, Rx, ver, estado) {
+function tablaCrono(c, Rx, ver, estado, Rc) {
   const fijo = CAT[c.indice].tipo === "fijo", n = Object.keys(VERS).indexOf(ver) + 1, eP = editaPct(ver) && !fijo, D = VER_DAT[ver] || {};
   let filas = "";
   for (const r of Rx.filas) {
@@ -421,9 +432,11 @@ function tablaCrono(c, Rx, ver, estado) {
     const montoCel = AJ && r.i > 0
       ? `<input class="monto${r.ajustado ? " man" : ""}" inputmode="decimal" data-aj="${r.i}" data-ver="${ver}" placeholder="${esc(fmt$(r.calc).replace("$ ", ""))}" value="${AJ[r.i] != null ? esc(String(AJ[r.i]).replace(".", ",")) : ""}" title="Monto confirmado (vacío = el calculado)">`
       : `<b>${fmt$(r.monto)}</b>`;
+    const oc = Rc && Rc.filas[r.i], refM = AJ && r.i > 0 && oc ? `<div><span class="ref" title="Monto de la versión Calculado. Es solo una referencia: el cálculo usa el monto de esta versión."><i>Ref. original:</i> ${fmt$(oc.monto)}</span></div>` : "";
+    const acuO = eP && r.i > 0 ? (r.meses.reduce((p, m) => p * (1 + (m.orig ?? m.v) / 100), 1) - 1) * 100 : null;
     filas += `<tr class="${cls}"><td class="l"><b>${r.i === 0 ? "Inicio" : "Ajuste " + r.i}</b><div class="mut">${mesTxt(r.desde)} – ${mesTxt(r.hasta)}</div></td>
       <td class="l">${r.i === 0 ? "" : fijo ? fmtPct(+c.fijo || 0) + " fijo" : r.meses.length + " meses" + `<div class="mut">coef. ${r.factor.toLocaleString("es-AR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}</div>`}</td>
-      ${eP ? "<td></td>" : ""}<td>${r.i === 0 ? "" : fmtPct(r.pct)}</td><td>${montoCel}<div>${tag}</div></td></tr>`;
+      ${eP ? `<td class="po acu" title="Acumulado del período con los % originales del índice">${acuO == null ? "" : fmtPct(acuO)}</td>` : ""}<td title="${eP ? "Aumento del período con los % editados" : ""}">${r.i === 0 ? "" : fmtPct(r.pct)}</td><td>${montoCel}${refM}<div>${tag}</div></td></tr>`;
     for (const m of r.meses) {
       const t = SRC_T[m.src] || ["", "", ""], ot = m.orig != null && m.src === "ajustado" ? ` · original ${fmtPct(m.orig)} (${(SRC_T[m.origSrc] || [])[2] || ""})` : m.redondeado ? ` · sin redondear ${fmtPct(m.orig, 4)}` : "";
       const val = eP
@@ -437,6 +450,40 @@ function tablaCrono(c, Rx, ver, estado) {
   return `<div class="crono"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><h3 style="margin:6px 0"><span class="sw" style="background:var(--s${n})"></span>${VERS[ver]}</h3>${ctrl}</div>
     <p class="mut" style="margin:0 0 6px">${VERS_D[ver]}${estado ? ` <i>(${esc(estado)})</i>` : ""} Total: <b>${fmt$(Rx.total)}</b>.</p>
     <div class="scroll"><table class="tbl ctbl"><thead><tr><th class="l">Período</th><th class="l">Mes</th>${eP ? '<th>% original</th><th>% editado</th>' : "<th>% índice</th>"}<th>Alquiler</th></tr></thead><tbody>${filas}</tbody></table></div></div>`;
+}
+
+/* ---------- Resumen por período: versión elegida contra la original (Calculado) ---------- */
+let RVER = "mix";
+const sgPct = v => v == null ? "—" : (v > 0.004999 ? "+" : "") + fmtPct(v);
+const sg$ = v => (v > 0.5 ? "+" : v < -0.5 ? "−" : "") + fmt$(Math.abs(v));
+const cls = v => v > 0.004999 ? "pos" : v < -0.004999 ? "neg" : "";
+function vResumen() {
+  const v = $("#v-resumen"), c = contratoActual();
+  if (!c) { v.innerHTML = `<div class="card vacio"><h2>Todavía no hay contratos</h2><p class="mut">Creá un contrato en la pestaña Contratos.</p></div>`; return; }
+  if (!VERS[RVER] || RVER === "calc") RVER = "mix";
+  const Ro = calcular(c, { version: "calc" }), Ra = calcular(c, { version: RVER });
+  let filas = "";
+  Ra.filas.forEach((r, k) => {
+    const o = Ro.filas[k], pa = r.i ? (r.factor - 1) * 100 : null, po = o.i ? (o.factor - 1) * 100 : null, prev = k ? Ra.filas[k - 1].monto : null;
+    const dP = r.i ? pa - po : null, dM = r.monto - o.monto, inc = prev ? (r.monto / prev - 1) * 100 : null;
+    filas += `<tr${Ra.actual === r ? ' class="prox"' : ""}><td class="l"><b>${r.i === 0 ? "Inicio" : "Ajuste " + r.i}</b><div class="mut">${mesTxt(r.desde)} – ${mesTxt(r.hasta)}</div></td>
+      <td>${r.i ? fmtPct(pa) : ""}</td><td><b>${fmt$(r.monto)}</b>${r.ajustado ? ' <span class="tag aj">Confirmado</span>' : ""}</td>
+      <td class="g">${o.i ? fmtPct(po) : ""}</td><td>${fmt$(o.monto)}</td>
+      <td class="g ${cls(dP)}">${r.i ? sgPct(dP) : ""}</td><td class="${cls(dM)}">${sg$(dM)}</td>
+      <td class="g">${inc == null ? "" : `<b>${fmtPct(inc)}</b>`}</td></tr>`;
+  });
+  const dT = Ra.total - Ro.total, last = Ra.filas[Ra.filas.length - 1], lastO = Ro.filas[Ro.filas.length - 1];
+  const optsV = Object.keys(VERS).filter(x => x !== "calc").map(x => `<option value="${x}"${x === RVER ? " selected" : ""}>${VERS[x]}</option>`).join("");
+  v.innerHTML = `<div class="lista noprint">${S.contratos.map(x => `<button data-a="sel" data-id="${x.id}" class="${x.id === c.id ? "on" : ""}">${esc(x.nombre || "Sin nombre")}</button>`).join("")}</div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><h2 style="margin:0">${esc(c.nombre)} — resumen por período</h2>
+    <label class="row noprint" style="gap:6px;align-items:center">Versión ajustada: <select data-a="rver">${optsV}</select></label></div>
+    <p class="mut">Una línea por período. <b>Ajustado</b> = versión «${VERS[RVER]}»; <b>Original</b> = versión Calculado (índices sin cambios manuales). El % del período es el acumulado de los % mensuales que toma; las diferencias son ajustado menos original (el % en puntos porcentuales). <b>Incremento real</b> = monto ajustado del período contra el monto ajustado del período anterior.</p>
+    <div class="scroll"><table class="tbl rtbl"><thead>
+      <tr><th class="l"></th><th colspan="2">Ajustado</th><th colspan="2" class="g">Original</th><th colspan="2" class="g">Diferencia</th><th class="g">Incremento</th></tr>
+      <tr><th class="l">Período</th><th>% período</th><th>Monto</th><th class="g">% período</th><th>Monto</th><th class="g">% (p.p.)</th><th>Monto</th><th class="g">real vs anterior</th></tr></thead>
+      <tbody>${filas}</tbody>
+      <tfoot><tr><td class="l">Total contrato</td><td></td><td>${fmt$(Ra.total)}</td><td class="g"></td><td>${fmt$(Ro.total)}</td><td class="g"></td><td class="${cls(dT)}">${sg$(dT)}</td><td class="g">${fmtPct((last.monto / Ra.filas[0].monto - 1) * 100)}<div class="mut">sobre el inicial (orig. ${fmtPct((lastO.monto / Ro.filas[0].monto - 1) * 100)})</div></td></tr></tfoot>
+    </table></div></div>`;
 }
 
 /* ---------- Gráfico (líneas escalonadas, una por escenario) ---------- */
@@ -589,6 +636,8 @@ function vAyuda() {
     <li><b>Montos y % ajustados</b>: en el mismo cronograma podés editar tanto los montos como el % de cada mes (con sus propios datos, aparte de las otras versiones). El cálculo usa siempre el % editado; donde cargues un monto, los ajustes siguientes parten de ese monto.</li>
   </ul>
   <p>Donde el % se puede editar hay dos columnas: <b>% original</b> (el valor del índice, sin cambios) y, a su derecha, <b>% editado</b>, que es el que usa el cálculo.</p>
+  <p>En la fila de cada período, la columna «% original» muestra el <b>acumulado del período con los % originales</b>, y donde se puede editar el monto se ve debajo, en un recuadro punteado, la <b>Ref. original</b> (monto de la versión Calculado): es solo una referencia y no entra en el cálculo.</p>
+  <p><b>Resumen.</b> La pestaña Resumen muestra una línea por período con el % y el monto de la versión ajustada que elijas, el % y el monto originales (Calculado), las diferencias (ajustado menos original) y el incremento real del período respecto del monto ajustado del período anterior.</p>
   <p>En cada cronograma se ve, mes por mes, el % del índice que toma cada ajuste y de dónde sale (oficial, cargado a mano, estimado, repetido o ajustado).</p>
   <p class="mut">Los resultados son orientativos: revisá siempre lo que dice tu contrato (índice, meses que toma y fechas). Fuentes de los datos oficiales: INDEC (IPC) y BCRA (ICL, UVA, CER).</p></div>`;
 }
@@ -634,7 +683,7 @@ function render() {
   document.documentElement.dataset.tema = S.ajustes.tema === "sistema" ? "" : S.ajustes.tema;
   $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === TAB));
   $$("main > section").forEach(s => s.classList.toggle("hide", s.id !== "v-" + TAB));
-  ({ contratos: vContratos, indices: vIndices, ajustes: vAjustes, ayuda: vAyuda })[TAB]();
+  ({ contratos: vContratos, resumen: vResumen, indices: vIndices, ajustes: vAjustes, ayuda: vAyuda })[TAB]();
 }
 $("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; TAB = b.dataset.tab; try { localStorage.setItem("alq_tab", TAB); } catch (_) { } render(); window.scrollTo(0, 0); });
 
@@ -698,6 +747,7 @@ document.addEventListener("change", async e => {
   }
   const a = t.dataset.a;
   if (a === "gv") { GV = t.value; render(); }
+  if (a === "rver") { RVER = t.value; try { localStorage.setItem("alq_rver", RVER); } catch (_) { } render(); }
   else if (a === "vista") { VI.vista = t.value; render(); }
   else if (a === "todos") { VI.todos = t.checked; render(); }
   else if (a === "dia") { VI.dia = Math.min(31, Math.max(1, parseInt(t.value) || 1)); render(); }
@@ -713,7 +763,7 @@ let _rs; window.addEventListener("resize", () => { clearTimeout(_rs); _rs = setT
 
 /* ---------- Arranque ---------- */
 cargar();
-try { TAB = localStorage.getItem("alq_tab") || "contratos"; } catch (_) { }
+try { TAB = localStorage.getItem("alq_tab") || "contratos"; RVER = localStorage.getItem("alq_rver") || "mix"; } catch (_) { }
 if (!["contratos", "indices", "ajustes", "ayuda"].includes(TAB)) TAB = "contratos";
 render();
 bajarOficiales(true);
