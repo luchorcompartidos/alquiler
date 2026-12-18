@@ -1,0 +1,46 @@
+name: Actualizar índices
+
+# Baja IPC (INDEC) e ICL/UVA/CER (BCRA) y guarda datos/indices.json en el repo.
+# Corre todos los días, cuando cambia este flujo o el script, y a mano (Actions > Actualizar índices > Run workflow).
+# El commit va sin etiqueta de tipo: se publica en Pages pero no crea Release.
+
+on:
+  schedule:
+    - cron: "17 13 * * *"   # 10:17 hora argentina
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/indices.yml"
+      - "herramientas/indices.py"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: indices
+  cancel-in-progress: false
+
+jobs:
+  bajar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Bajar índices
+        run: python herramientas/indices.py
+      - name: Guardar si cambió
+        run: |
+          if git diff --quiet -- datos/indices.json; then
+            echo "Sin cambios en los índices."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add datos/indices.json
+          git commit -m "Índices oficiales actualizados [skip release]"
+          git pull --rebase origin main
+          git push

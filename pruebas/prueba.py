@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Prueba de la Calculadora de Alquiler con datos sintéticos (no son los oficiales).
+
+Uso: python3 pruebas/prueba.py   (desde la raíz del repo; necesita playwright)
+Copia la app a una carpeta temporal con un datos/indices.json inventado, la sirve en local
+y controla el motor de cálculo en los tres modos, la carga manual, los escenarios y la interfaz.
+"""
+import functools
+import http.server
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+
+
+class Silencioso(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+from datetime import date, timedelta
+
+from playwright.sync_api import sync_playwright
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOY = date.today()
+
+
+def ym(i):
+    return f"{i // 12}-{i % 12 + 1:02d}"
+
+
+def datos_sinteticos():
+    hoy_i = HOY.year * 12 + HOY.month - 1
+    ipc = {}
+    # IPC: 2,0 % todos los meses hasta 2 meses antes del actual, salvo 3 meses conocidos
+    for i in range(2024 * 12, hoy_i - 1):
+        ipc[ym(i)] = 2.0
+    ipc["2025-11"], ipc["2025-12"], ipc["2026-01"] = 2.5, 2.8, 2.9
+    # ICL diario: crece 1 % por mes (compuesto), hasta hoy - 3 días
+    icl, d, v = {}, date(2024, 1, 1), 10.0
+    while d <= HOY - timedelta(days=3):
+        icl[d.isoformat()] = round(v, 6)
+        v *= 1.01 ** (1 / 30.4375)
+        d += timedelta(days=1)
+    return {"generado": "2026-12-18T12:00:00Z",
+            "IPC": {"tipo": "mensual", "fuente": "prueba", "datos": ipc},
+            "ICL": {"tipo": "diario", "fuente": "prueba", "datos": icl}}, hoy_i
+
+
+def main():
+    tmp = tempfile.mkdtemp()
+    for f in ["index.html", "sw.js", "manifest.webmanifest", "icono.svg", "icono-maskable.svg"]:
+        shutil.copy(os.path.join(RAIZ, f), tmp)
+    os.makedirs(os.path.join(tmp, "datos"))
+    datos, hoy_i = datos_sinteticos()
+    json.dump(datos, open(os.path.join(tmp, "datos", "indices.json"), "w"))
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Silencioso, directory=tmp))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/index.html"
+    fallas = []
+
+    def ok(cond, msg):
+        print(("OK   " if cond else "FALLA ") + msg)
+        if not cond:
+            fallas.append(msg)
+
+    with sync_playwright() as p:
+        b = p.chromium.launch(args=["--no-sandbox", "--no-proxy-server"])
+        pg = b.new_page(viewport={"width": 1100, "height": 900})
+        errores = []
+        pg.on("pageerror", lambda e: errores.append(str(e)))
+        pg.route("https://api.github.com/**", lambda r: r.fulfill(status=200, body="[]", content_type="application/json"))
+        pg.goto(url)
+        pg.wait_for_function("Object.keys(OF).length > 1")
+
+        # 1) Ejemplo de la prensa: nov-2025, trimestral, $300.000 → feb-2026 = 300000 × 1,025 × 1,028 × 1,029
+        r = pg.evaluate("""() => { const c={monto:300000,inicio:'2025-11-15',duracion:24,freq:3,indice:'IPC',modo:'conservador',rezago:1};
+            return calcular(c).filas[1]; }""")
+        esperado = 300000 * 1.025 * 1.028 * 1.029
+        ok(abs(r["monto"] - esperado) < 0.01, f"IPC trimestral feb-2026: {r['monto']:.2f} (esperado {esperado:.2f}, +{r['pct']:.2f} %)")
+        ok([m["i"] for m in r["meses"]] == [2025 * 12 + 10, 2025 * 12 + 11, 2026 * 12], "toma nov, dic y ene")
+
+        # 2) Modos en el ajuste que cae en el mes actual + 1 (ventana con meses sin publicar)
+        base = f"{{monto:100000,inicio:'{ym(hoy_i - 2)}-01',duracion:12,freq:3,indice:'IPC',rezago:1,escenario:'base'}}"
+        pg.evaluate("() => { S.estim.base.IPC = {}; }")
+        ult = pg.evaluate("ultimoPublicado('IPC',1)")
+        ok(ult == hoy_i - 2, f"último IPC publicado = {ym(ult)}")
+        cons = pg.evaluate(f"() => calcular({base},{{modo:'conservador'}}).filas[1]")
+        ok(all(m["v"] == 2.0 for m in cons["meses"]) and cons["estado"] == "estimado", "Conservador replica 2,0 % y marca estimado")
+        pg.evaluate(f"() => {{ S.estim.base.IPC = {{ '{ym(hoy_i - 1)}': 5, '{ym(hoy_i)}': 5 }}; }}")
+        est = pg.evaluate(f"() => calcular({base},{{modo:'estimacion'}}).filas[1]")
+        vals = [m["v"] for m in est["meses"]]
+        ok(vals == [2.0, 5, 5], f"Estimación usa las estimaciones: {vals}")
+        rez = pg.evaluate(f"() => calcular({base},{{modo:'rezago'}}).filas[1]")
+        ok([m["i"] for m in rez["meses"]] == [hoy_i - 4, hoy_i - 3, hoy_i - 2] and rez["estado"] == "real",
+           "Rezago termina en el último mes publicado y queda con datos publicados")
+
+        # 3) Carga manual reemplaza al oficial
+        pg.evaluate("() => { S.manual.IPC = {'2026-01': 3.5}; }")
+        r = pg.evaluate("() => calcular({monto:300000,inicio:'2025-11-15',duracion:24,freq:3,indice:'IPC',modo:'conservador'}).filas[1]")
+        ok(abs(r["monto"] - 300000 * 1.025 * 1.028 * 1.035) < 0.01, "valor manual reemplaza al oficial")
+        pg.evaluate("() => { S.manual = {}; S.estim.base = {}; }")
+
+        # 4) ICL: crece 1 %/mes → ajuste anual ≈ 12,68 %
+        r = pg.evaluate("() => calcular({monto:100000,inicio:'2024-03-10',duracion:36,freq:12,indice:'ICL',modo:'conservador'}).filas[1]")
+        ok(abs(r["pct"] - (1.01 ** 12 - 1) * 100) < 0.2, f"ICL anual ≈ 12,68 %: {r['pct']:.3f} %")
+
+        # 5) Porcentaje fijo y redondeo
+        r = pg.evaluate("() => { S.ajustes.redondeo = 1000; const x = calcular({monto:123456,inicio:'2026-01-01',duracion:12,freq:6,indice:'FIJO',fijo:10}).filas[1]; S.ajustes.redondeo = 0; return x; }")
+        ok(r["monto"] == 136000, f"fijo 10 % con redondeo a $1.000: {r['monto']}")
+
+        # 6) Interfaz: contrato nuevo, cambiar modo, gráfico, cronograma, índices, ajustes
+        pg.click("text=+ Nuevo contrato")
+        pg.wait_for_selector("#graf svg")
+        filas = pg.locator(".tbl tbody tr:has(input[data-aj]), .tbl tbody tr:has-text('Inicio')").count()
+        ok(filas == 8, f"cronograma con {filas} filas (24 meses trimestral = 8)")
+        pg.click("label:has(input[name=modo][value=estimacion])")
+        pg.wait_for_selector(".legend")
+        ok(pg.locator(".legend span.sw").count() == 3, "en Estimación el gráfico compara 3 escenarios")
+        pg.hover("#ghit", position={"x": 200, "y": 100})
+        ok(pg.locator(".chart .tip").is_visible(), "tooltip del gráfico")
+        pg.click("nav button[data-tab=indices]")
+        pg.wait_for_selector(".grid")
+        pg.click("label:has(input[name=vista][value=base])")
+        pg.fill("#rVal", "3")
+        pg.click("button[data-a=rellenar]")
+        n = pg.evaluate("Object.keys(S.estim.base.IPC||{}).length")
+        ok(n == 24, f"Completar escenario: {n} meses")
+        pg.click("label:has(input[name=vista][value=datos])")
+        celda = pg.locator(f"input[data-ym='{ym(hoy_i - 2)}']")
+        celda.fill("4,2")
+        celda.dispatch_event("change")
+        ok(pg.evaluate(f"S.manual.IPC['{ym(hoy_i - 2)}']") == 4.2, "edición manual en la grilla (coma decimal)")
+        pg.click("nav button[data-tab=ajustes]")
+        pg.check("input[data-hab=UVA]")
+        ok(pg.evaluate("S.ajustes.habilitados.UVA") is True, "habilitar UVA en Ajustes")
+        pg.click("nav button[data-tab=contratos]")
+        ok(pg.locator("select[data-f=indice] option[value=UVA]").count() == 1, "UVA aparece en la lista del contrato")
+        ok(pg.locator("select[data-f=indice] option[value=CER]").count() == 0, "CER deshabilitado no aparece")
+        pg.screenshot(path=os.path.join(tmp, "contratos.png"), full_page=True)
+        pg.emulate_media(color_scheme="dark")
+        pg.reload()
+        pg.wait_for_selector("#graf svg")
+        pg.screenshot(path=os.path.join(tmp, "oscuro.png"))
+        pg.set_viewport_size({"width": 390, "height": 844})
+        pg.wait_for_timeout(500)
+        pg.screenshot(path=os.path.join(tmp, "celular.png"), full_page=True)
+        ok(not errores, f"sin errores de JavaScript {errores}")
+        b.close()
+    srv.shutdown()
+    print("Capturas en", tmp)
+    return 1 if fallas else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

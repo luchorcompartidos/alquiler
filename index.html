@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="app-version" content="v0.0.1">
+<title>Calculadora de Alquiler</title>
+<meta name="description" content="Calculadora de aumentos de alquiler en Argentina: IPC, ICL y otros índices, frecuencia de ajuste y proyección con índices estimados.">
+<meta name="theme-color" content="#2370cd">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#f5f6f8;--sur:#ffffff;--sur2:#f0f2f5;--tx:#191919;--tx2:#666666;--bd:#dde1e6;
+  --pri:#2370cd;--pri-tx:#fff;--ok:#0a7d1f;--warn:#b26b00;--err:#c0392b;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;
+  --c-ofi:transparent;--c-man:#dbeafe;--c-est:#fff1e0;--c-rep:#f3f4f6;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-tema=claro]){
+  --bg:#111214;--sur:#191919;--sur2:#232427;--tx:#efefef;--tx2:#9c9c9c;--bd:#33363b;
+  --pri:#338ced;--s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --c-man:#1b2f4d;--c-est:#3a2a14;--c-rep:#26282c;color-scheme:dark;}}
+:root[data-tema=oscuro]{
+  --bg:#111214;--sur:#191919;--sur2:#232427;--tx:#efefef;--tx2:#9c9c9c;--bd:#33363b;
+  --pri:#338ced;--s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --c-man:#1b2f4d;--c-est:#3a2a14;--c-rep:#26282c;color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:50;background:var(--sur);border-bottom:1px solid var(--bd)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px;max-width:1100px;margin:0 auto}
+.top h1{font-size:18px;margin:0;flex:1;display:flex;align-items:center;gap:8px}
+.top h1 img{width:26px;height:26px}
+nav{display:flex;gap:4px;max-width:1100px;margin:0 auto;padding:0 12px;overflow-x:auto}
+nav button{border:0;background:none;color:var(--tx2);font:600 14px inherit;font-family:inherit;padding:10px 12px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--pri);border-bottom-color:var(--pri)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:var(--sur);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.card h3{font-size:14px;margin:14px 0 8px;color:var(--tx2);text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.fld{display:flex;flex-direction:column;gap:4px;min-width:140px;flex:1}
+.fld label,.lbl{font-size:12px;font-weight:600;color:var(--tx2)}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--sur);border:1px solid var(--bd);border-radius:9px;padding:8px 10px;min-height:38px}
+textarea{min-height:60px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--pri);outline-offset:-1px}
+.btn{border:1px solid var(--bd);background:var(--sur);color:var(--tx);border-radius:10px;padding:8px 13px;font:600 14px inherit;font-family:inherit;cursor:pointer;min-height:38px}
+.btn:hover{background:var(--sur2)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--pri-tx)}
+.btn.del{color:var(--err)}
+.btn.sm{padding:4px 9px;min-height:30px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden;flex-wrap:wrap}
+.seg label{padding:7px 12px;cursor:pointer;font-size:14px;border-right:1px solid var(--bd)}
+.seg label:last-child{border-right:0}
+.seg{position:relative}.seg input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.seg label:has(input:focus-visible){outline:2px solid var(--pri);outline-offset:-2px}
+.seg label:has(input:checked){background:var(--pri);color:var(--pri-tx)}
+.mut{color:var(--tx2);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.kpi{background:var(--sur2);border-radius:12px;padding:12px}
+.kpi .k{font-size:12px;color:var(--tx2);font-weight:600}
+.kpi .v{font-size:22px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:13px;color:var(--tx2)}
+.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tbl th,.tbl td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}
+.tbl th{font-size:12px;color:var(--tx2);font-weight:600;position:sticky;top:0;background:var(--sur)}
+.tbl td:first-child,.tbl th:first-child,.tbl .l{text-align:left}
+.tbl tr.hoy td{background:var(--c-man)}
+.tbl tr.prox td{font-weight:700}
+.scroll{overflow:auto;max-height:70vh}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--bd);color:var(--tx2)}
+.tag.real{color:var(--ok);border-color:currentColor}
+.tag.est{color:var(--warn);border-color:currentColor}
+.lista{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.lista button{border:1px solid var(--bd);background:var(--sur);color:var(--tx);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:14px}
+.lista button.on{background:var(--pri);border-color:var(--pri);color:var(--pri-tx)}
+.grid{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.grid th{font-size:12px;color:var(--tx2);padding:4px;font-weight:600}
+.grid td{padding:2px}
+.grid input{width:64px;min-height:32px;padding:4px 6px;text-align:right;font-size:13px;border-radius:7px}
+.grid input.ofi{background:var(--c-ofi)}
+.grid input.man{background:var(--c-man)}
+.grid input.est{background:var(--c-est);border-style:dashed}
+.grid input.rep{background:var(--c-rep);color:var(--tx2)}
+.grid input:read-only{border-color:transparent}
+.ley{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--tx2);margin:8px 0}
+.ley i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid var(--bd);vertical-align:-3px;margin-right:4px}
+.chk{display:flex;align-items:center;gap:8px;padding:6px 0}
+.chk input{min-height:auto;width:18px;height:18px}
+details summary{cursor:pointer;font-weight:600}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .tip{position:absolute;pointer-events:none;background:var(--sur);border:1px solid var(--bd);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.12);display:none;white-space:nowrap;z-index:5}
+.chart .tip b{display:block;margin-bottom:3px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:0}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--tx2);margin-bottom:6px}
+.aviso{background:var(--c-est);border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0}
+.vacio{text-align:center;padding:30px 10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.hide{display:none!important}
+@media (max-width:640px){main{padding:10px}.card{padding:12px}.kpi .v{font-size:19px}}
+@media print{header,nav,.noprint,.btn{display:none!important}body{background:#fff}.card{border:0;padding:0}.scroll{max-height:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1><img src="icono.svg" alt="">Calculadora de Alquiler <button id="verBtn" class="vs-ver" type="button">v—</button></h1>
+  </div>
+  <nav id="tabs">
+    <button data-tab="contratos" class="on">Contratos</button>
+    <button data-tab="indices">Índices</button>
+    <button data-tab="ajustes">Ajustes</button>
+    <button data-tab="ayuda">Cómo se calcula</button>
+  </nav>
+</header>
+<main>
+  <section id="v-contratos"></section>
+  <section id="v-indices" class="hide"></section>
+  <section id="v-ajustes" class="hide"></section>
+  <section id="v-ayuda" class="hide"></section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+/* ===== Calculadora de Alquiler ===== */
+const APP_VERSION = (document.querySelector('meta[name="app-version"]') || {}).content || "v—";
+const KEY = "alq_v1", KEY_OF = "alq_oficial";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const ESC = { base: "Base", pesimista: "Pesimista", optimista: "Optimista" };
+const MODOS = { conservador: "Conservador", estimacion: "Estimación", rezago: "Rezago" };
+
+/* Catálogo de índices. offset: cuántos meses antes del mes de ajuste termina la ventana
+   (IPC: el ajuste de febrero toma nov–dic–ene → 1; ICL: cociente entre la fecha de ajuste y la de inicio → 0). */
+const CAT = {
+  IPC:        { nombre: "IPC (INDEC)", tipo: "mensual", offset: 1, auto: true, desc: "Inflación mensual nacional, nivel general." },
+  ICL:        { nombre: "ICL (BCRA)", tipo: "diario", offset: 0, auto: true, desc: "Índice para Contratos de Locación (contratos de la ley 27.551 y otros que lo pacten)." },
+  IPCBA:      { nombre: "IPC CABA", tipo: "mensual", offset: 1, desc: "Inflación de la Ciudad de Buenos Aires. Carga manual." },
+  CASAPROPIA: { nombre: "Casa Propia", tipo: "mensual", offset: 1, desc: "Coeficiente Casa Propia (variación mensual). Carga manual." },
+  UVA:        { nombre: "UVA (BCRA)", tipo: "diario", offset: 0, auto: true, desc: "Unidad de Valor Adquisitivo." },
+  CER:        { nombre: "CER (BCRA)", tipo: "diario", offset: 0, auto: true, desc: "Coeficiente de Estabilización de Referencia." },
+  FIJO:       { nombre: "Porcentaje fijo", tipo: "fijo", desc: "Un mismo % en cada ajuste (se define en el contrato)." },
+};
+
+/* ---------- Fechas (siempre día local) ---------- */
+const hoy = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() }; };
+const hoyISO = () => { const h = hoy(); return `${h.y}-${String(h.m).padStart(2, "0")}-${String(h.d).padStart(2, "0")}`; };
+const ymIdx = ym => { const [y, m] = ym.split("-").map(Number); return y * 12 + (m - 1); };
+const idxYm = i => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+const hoyIdx = () => { const h = hoy(); return h.y * 12 + h.m - 1; };
+const mesTxt = i => `${MESES[i % 12]} ${Math.floor(i / 12)}`;
+const diasMes = i => new Date(Math.floor(i / 12), (i % 12) + 1, 0).getDate();
+
+/* ---------- Estado ---------- */
+const DEF = () => ({
+  ajustes: {
+    habilitados: { IPC: true, ICL: true, IPCBA: false, CASAPROPIA: false, UVA: false, CER: false, FIJO: false },
+    indice: "IPC", modo: "conservador", rezago: 1, redondeo: 0, tema: "sistema", escenario: "base",
+  },
+  manual: {},                       // { IPC: { "2026-10": 2.3 } } → reemplaza al dato oficial de ese mes
+  estim: { base: {}, pesimista: {}, optimista: {} },  // { base: { IPC: { "2027-01": 2 } } }
+  contratos: [], actual: null,
+});
+let S = DEF(), OF = {};
+function cargar() {
+  try { const j = JSON.parse(localStorage.getItem(KEY) || "null"); if (j) S = Object.assign(DEF(), j, { ajustes: Object.assign(DEF().ajustes, j.ajustes || {}) }); } catch (e) { }
+  for (const k of Object.keys(ESC)) S.estim[k] = S.estim[k] || {};
+  try { OF = JSON.parse(localStorage.getItem(KEY_OF) || "{}") || {}; } catch (e) { OF = {}; }
+}
+function guardar() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("No se pudo guardar en este navegador"); } }
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), 2600); }
+const num = v => {
+  if (v === null || v === undefined) return null;
+  let s = String(v).trim().replace(/\s|\$/g, ""); if (s === "") return null;
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");          // 1.234,5 → 1234.5
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");      // 500.000 → 500000
+  const n = Number(s); return isFinite(n) ? n : null;
+};
+const fmtPct = (v, d = 2) => v == null ? "—" : v.toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }) + " %";
+const fmtCel = v => v == null ? "" : String(Math.round(v * 100) / 100).replace(".", ",");
+const fmt$ = v => { const r = S.ajustes.redondeo > 0; return v == null ? "—" : "$ " + v.toLocaleString("es-AR", { minimumFractionDigits: r ? 0 : 2, maximumFractionDigits: r ? 0 : 2 }); };
+
+/* ---------- Datos oficiales ---------- */
+async function bajarOficiales(silencio) {
+  try {
+    const r = await fetch("datos/indices.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    OF = j || {}; CACHE.clear();
+    try { localStorage.setItem(KEY_OF, JSON.stringify(OF)); } catch (e) { }
+    if (!silencio) toast("Datos oficiales actualizados");
+    render();
+  } catch (e) { if (!silencio) toast("No se pudieron bajar los datos oficiales (se usa la última copia y lo cargado a mano)"); }
+}
+const CACHE = new Map();
+/* Variaciones mensuales (%) oficiales de un índice; para los diarios, tomadas en el día `dia` de cada mes. */
+function oficialMensual(k, dia = 1) {
+  const ck = k + "|" + dia; if (CACHE.has(ck)) return CACHE.get(ck);
+  const o = OF[k], res = {};
+  if (o && o.datos) {
+    if (o.tipo === "mensual") Object.assign(res, o.datos);
+    else if (o.tipo === "diario") {
+      const fechas = Object.keys(o.datos).sort(); if (fechas.length) {
+        const nivel = i => {               // valor del día `dia` del mes i (o el hábil anterior, hasta 6 días)
+          const dd = Math.min(dia, diasMes(i));
+          for (let b = 0; b <= 6; b++) {
+            const dt = new Date(Math.floor(i / 12), i % 12, dd - b);
+            const s = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+            if (o.datos[s] != null) return o.datos[s];
+          }
+          return null;
+        };
+        const i0 = ymIdx(fechas[0].slice(0, 7)) + 1, i1 = ymIdx(fechas[fechas.length - 1].slice(0, 7));
+        let prev = nivel(i0 - 1);
+        for (let i = i0; i <= i1; i++) { const n = nivel(i); if (n != null && prev != null) res[idxYm(i)] = (n / prev - 1) * 100; prev = n; }
+      }
+    }
+  }
+  CACHE.set(ck, res); return res;
+}
+/* Dato publicado del mes (manual primero, después oficial). */
+function publicado(k, i, dia) {
+  const ym = idxYm(i), m = S.manual[k] && S.manual[k][ym];
+  if (m != null) return { v: m, src: "manual" };
+  const o = oficialMensual(k, dia)[ym];
+  return o != null ? { v: o, src: "oficial" } : null;
+}
+function ultimoPublicado(k, dia) {
+  let max = -1;
+  for (const ym of Object.keys(oficialMensual(k, dia))) max = Math.max(max, ymIdx(ym));
+  for (const ym of Object.keys(S.manual[k] || {})) max = Math.max(max, ymIdx(ym));
+  return max < 0 ? null : max;
+}
+
+/* ---------- Motor de cálculo ---------- */
+/* Valor del mes i para el contrato según el modo:
+   publicado → se usa; si no: Conservador replica el último publicado; Estimación y Rezago usan la estimación
+   del escenario (si falta, replican el último publicado y lo marcan). */
+function valorMes(c, k, i, modo, esc_, ctx) {
+  const p = publicado(k, i, ctx.dia); if (p) return p;
+  if (modo !== "conservador") { const e = S.estim[esc_]?.[k]?.[idxYm(i)]; if (e != null) return { v: e, src: "estim" }; }
+  if (ctx.ult == null) return { v: 0, src: "sindato" };
+  return { v: ctx.ultV, src: "replica" };
+}
+function calcular(c, opt = {}) {
+  const modo = opt.modo || c.modo, esc_ = opt.escenario || c.escenario || S.ajustes.escenario;
+  const k = c.indice, cat = CAT[k] || CAT.IPC;
+  const [y0, m0, d0] = (c.inicio || hoyISO()).split("-").map(Number);
+  const S0 = y0 * 12 + m0 - 1, f = Math.max(1, +c.freq || 3), dur = Math.max(1, +c.duracion || 36);
+  const rez = Math.max(0, +(c.rezago ?? S.ajustes.rezago) || 0), red = +S.ajustes.redondeo || 0;
+  const ctx = { dia: d0 || 1 };
+  if (cat.tipo !== "fijo") { ctx.ult = ultimoPublicado(k, ctx.dia); ctx.ultV = ctx.ult != null ? publicado(k, ctx.ult, ctx.dia).v : 0; }
+  let monto = +c.monto || 0; const filas = [];
+  filas.push({ i: 0, A: S0, desde: S0, hasta: S0 + Math.min(f, dur) - 1, monto, pct: null, factor: 1, meses: [], estado: "inicial" });
+  for (let n = 1; n * f < dur; n++) {
+    const A = S0 + n * f; let factor = 1, meses = [];
+    if (cat.tipo === "fijo") factor = 1 + (+c.fijo || 0) / 100;
+    else {
+      let corr = modo === "rezago" ? rez : 0;
+      // Rezago en el ajuste de este mes o del próximo: si todavía falta publicar algún mes, se corre hasta el último publicado
+      if (modo === "rezago" && ctx.ult != null && A <= hoyIdx() + 1) corr = Math.max(corr, A - cat.offset - ctx.ult);
+      const fin = A - cat.offset - corr;
+      for (let i = fin - f + 1; i <= fin; i++) { const r = valorMes(c, k, i, modo, esc_, ctx); meses.push({ i, ...r }); factor *= 1 + r.v / 100; }
+    }
+    let nuevo = monto * factor;
+    if (red > 0) nuevo = Math.round(nuevo / red) * red;
+    const ov = c.ajustados && c.ajustados[n] != null ? +c.ajustados[n] : null;
+    if (ov != null && ov > 0) nuevo = ov;
+    const est = meses.some(x => x.src !== "oficial" && x.src !== "manual");
+    filas.push({ i: n, A, desde: A, hasta: Math.min(A + f, S0 + dur) - 1, monto: nuevo, pct: (nuevo / monto - 1) * 100, factor, meses,
+      estado: cat.tipo === "fijo" ? "fijo" : est ? "estimado" : "real", ajustado: ov != null && ov > 0, sinDato: meses.some(x => x.src === "sindato") });
+    monto = nuevo;
+  }
+  const total = filas.reduce((s, r) => s + r.monto * (r.hasta - r.desde + 1), 0);
+  const h = hoyIdx(), actual = filas.find(r => h >= r.desde && h <= r.hasta) || null, prox = filas.find(r => r.i > 0 && r.A > h) || null;
+  return { filas, total, actual, prox, modo, escenario: esc_, ult: ctx.ult, fin: S0 + dur - 1 };
+}
+
+/* ---------- Contratos ---------- */
+const uid = () => Math.random().toString(36).slice(2, 9);
+function nuevoContrato() {
+  const a = S.ajustes, h = hoy();
+  const c = { id: uid(), nombre: "Contrato " + (S.contratos.length + 1), monto: 500000, inicio: `${h.y}-${String(h.m).padStart(2, "0")}-01`,
+    duracion: 24, freq: 3, indice: a.habilitados[a.indice] ? a.indice : "IPC", modo: a.modo, rezago: a.rezago, fijo: 5, escenario: a.escenario, notas: "", ajustados: {} };
+  S.contratos.push(c); S.actual = c.id; guardar(); render();
+}
+const contratoActual = () => S.contratos.find(c => c.id === S.actual) || S.contratos[0] || null;
+const indicesHab = () => Object.keys(CAT).filter(k => S.ajustes.habilitados[k]);
+
+function vContratos() {
+  const v = $("#v-contratos"), c = contratoActual();
+  if (!c) { v.innerHTML = `<div class="card vacio"><h2>Todavía no hay contratos</h2><p class="mut">Cargá el monto, la fecha de inicio, el índice y la frecuencia, y la app arma el cronograma de aumentos.</p><button class="btn pri" data-a="nuevo">+ Nuevo contrato</button></div>`; return; }
+  S.actual = c.id;
+  const hab = indicesHab(); if (!hab.includes(c.indice)) hab.push(c.indice);
+  const R = calcular(c), cat = CAT[c.indice];
+  const opts = (arr, sel) => arr.map(([val, t]) => `<option value="${esc(val)}"${String(val) === String(sel) ? " selected" : ""}>${esc(t)}</option>`).join("");
+  const freqs = [[1, "Mensual"], [2, "Bimestral"], [3, "Trimestral"], [4, "Cuatrimestral"], [6, "Semestral"], [12, "Anual"]];
+  const durs = [[12, "12 meses"], [24, "24 meses"], [36, "36 meses"], [48, "48 meses"], [60, "60 meses"]];
+  if (!durs.some(d => d[0] == c.duracion)) durs.push([c.duracion, c.duracion + " meses"]);
+  const ultTxt = cat.tipo === "fijo" ? "" : R.ult == null ? `<div class="aviso">No hay datos de ${esc(cat.nombre)}. Bajá los datos oficiales o cargalos en <b>Índices</b>; mientras tanto el cálculo usa 0 %.</div>`
+    : `<p class="mut">Último dato publicado de ${esc(cat.nombre)}: <b>${mesTxt(R.ult)}</b>${cat.tipo === "diario" ? ` (variación tomada el día ${+c.inicio.slice(8, 10)} de cada mes)` : ""}.</p>`;
+  const comp = cat.tipo === "fijo" || !R.prox ? "" : (() => {
+    const filas = Object.keys(MODOS).map(m => { const r = calcular(c, { modo: m }).filas.find(x => x.i === R.prox.i);
+      return `<tr${m === c.modo ? ' class="prox"' : ""}><td>${MODOS[m]}</td><td>${r.meses.length ? mesTxt(r.meses[0].i) + " – " + mesTxt(r.meses[r.meses.length - 1].i) : "—"}</td><td>${fmtPct(r.pct)}</td><td>${fmt$(r.monto)}</td><td>${r.estado === "real" ? '<span class="tag real">Con datos publicados</span>' : '<span class="tag est">Con meses estimados</span>'}</td></tr>`; }).join("");
+    return `<div class="card"><h2>Próximo ajuste (${mesTxt(R.prox.A)}) según el modo</h2><div class="scroll"><table class="tbl"><thead><tr><th>Modo</th><th class="l">Meses que toma</th><th>Aumento</th><th>Alquiler</th><th class="l">Datos</th></tr></thead><tbody>${filas}</tbody></table></div><p class="mut">Escenario de las estimaciones: ${ESC[R.escenario]}.</p></div>`;
+  })();
+  v.innerHTML = `
+  <div class="lista noprint">${S.contratos.map(x => `<button data-a="sel" data-id="${x.id}" class="${x.id === c.id ? "on" : ""}">${esc(x.nombre || "Sin nombre")}</button>`).join("")}<button data-a="nuevo">+ Nuevo</button></div>
+  <div class="card noprint">
+    <h2>Datos del contrato</h2>
+    <div class="row">
+      <div class="fld"><label>Nombre</label><input data-f="nombre" value="${esc(c.nombre)}"></div>
+      <div class="fld"><label>Alquiler inicial ($)</label><input data-f="monto" inputmode="decimal" value="${esc(String(c.monto).replace(".", ","))}"></div>
+      <div class="fld"><label>Fecha de inicio</label><input type="date" data-f="inicio" value="${esc(c.inicio)}"></div>
+      <div class="fld"><label>Duración</label><select data-f="duracion">${opts(durs, c.duracion)}</select></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="fld"><label>Índice</label><select data-f="indice">${opts(hab.map(k => [k, CAT[k].nombre]), c.indice)}</select></div>
+      <div class="fld"><label>Frecuencia de ajuste</label><select data-f="freq">${opts(freqs, c.freq)}</select></div>
+      ${cat.tipo === "fijo" ? `<div class="fld"><label>% por ajuste</label><input data-f="fijo" inputmode="decimal" value="${esc(String(c.fijo).replace(".", ","))}"></div>` : ""}
+      ${cat.tipo !== "fijo" ? `<div class="fld"><label>Escenario de estimaciones</label><select data-f="escenario">${opts(Object.entries(ESC), c.escenario || S.ajustes.escenario)}</select></div>` : ""}
+    </div>
+    ${cat.tipo !== "fijo" ? `<div style="margin-top:12px"><div class="lbl" style="margin-bottom:4px">Modo de cálculo</div>
+      <div class="row"><div class="seg">${Object.entries(MODOS).map(([m, t]) => `<label><input type="radio" name="modo" data-f="modo" value="${m}"${c.modo === m ? " checked" : ""}>${t}</label>`).join("")}</div>
+      ${c.modo === "rezago" ? `<div class="fld" style="max-width:170px;min-width:120px"><label>Meses de rezago</label><input type="number" min="0" max="12" data-f="rezago" value="${esc(c.rezago ?? S.ajustes.rezago)}"></div>` : ""}</div>
+      <p class="mut">${{ conservador: "Los meses del período que todavía no tienen dato publicado repiten el último valor publicado.", estimacion: "Los meses sin dato publicado usan el valor que estimaste en <b>Índices</b> para el escenario elegido.", rezago: "Todo el período se corre hacia atrás los meses de rezago. En el ajuste de este mes o del próximo, si todavía falta publicar algún mes, se corre hasta el último publicado. En ajustes más lejanos, los meses sin publicar usan la estimación." }[c.modo]}</p></div>` : ""}
+    <div class="fld" style="margin-top:10px"><label>Notas</label><textarea data-f="notas">${esc(c.notas || "")}</textarea></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-a="dup">Duplicar</button><button class="btn del" data-a="borrar">Borrar contrato</button></div>
+    ${ultTxt}
+  </div>
+  <div class="card">
+    <h2>${esc(c.nombre)}</h2>
+    <div class="kpis">
+      <div class="kpi"><div class="k">Alquiler actual</div><div class="v">${R.actual ? fmt$(R.actual.monto) : "—"}</div><div class="s">${R.actual ? "desde " + mesTxt(R.actual.desde) : hoyIdx() < R.filas[0].desde ? "el contrato todavía no empezó" : "el contrato ya terminó"}</div></div>
+      <div class="kpi"><div class="k">Próximo ajuste</div><div class="v">${R.prox ? fmt$(R.prox.monto) : "—"}</div><div class="s">${R.prox ? `${mesTxt(R.prox.A)} · ${fmtPct(R.prox.pct)} ${R.prox.estado === "estimado" ? '<span class="tag est">estimado</span>' : ""}` : "no quedan ajustes"}</div></div>
+      <div class="kpi"><div class="k">Último alquiler del contrato</div><div class="v">${fmt$(R.filas[R.filas.length - 1].monto)}</div><div class="s">${fmtPct((R.filas[R.filas.length - 1].monto / R.filas[0].monto - 1) * 100, 1)} sobre el inicial</div></div>
+      <div class="kpi"><div class="k">Total del contrato</div><div class="v">${fmt$(R.total)}</div><div class="s">${+c.duracion} meses · modo ${cat.tipo === "fijo" ? "fijo" : MODOS[R.modo]}</div></div>
+    </div>
+  </div>
+  <div class="card"><h2>Evolución del alquiler</h2><div id="graf" class="chart"></div></div>
+  ${comp}
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Cronograma</h2>
+      <div class="row noprint"><button class="btn sm" data-a="csv">Exportar CSV</button><button class="btn sm" data-a="imprimir">Imprimir</button></div></div>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Período</th><th class="l">Desde – hasta</th><th class="l">Meses que toma</th><th>Coeficiente</th><th>Aumento</th><th>Alquiler</th><th class="l">Datos</th><th class="noprint">Monto pactado</th></tr></thead><tbody>
+    ${R.filas.map(r => `<tr class="${R.actual === r ? "hoy" : ""} ${R.prox === r ? "prox" : ""}"><td>${r.i === 0 ? "Inicio" : "Ajuste " + r.i}</td><td class="l">${mesTxt(r.desde)} – ${mesTxt(r.hasta)}</td>
+      <td class="l" title="${esc(r.meses.map(x => mesTxt(x.i) + ": " + fmtPct(x.v) + " (" + ({ oficial: "oficial", manual: "manual", estim: "estimado", replica: "repite el último publicado", sindato: "sin dato" }[x.src]) + ")").join("\n"))}">${r.meses.length ? mesTxt(r.meses[0].i) + " – " + mesTxt(r.meses[r.meses.length - 1].i) : r.i === 0 ? "" : "—"}</td>
+      <td>${r.i === 0 ? "" : r.factor.toLocaleString("es-AR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}</td><td>${r.i === 0 ? "" : fmtPct(r.pct)}</td><td>${fmt$(r.monto)}</td>
+      <td class="l">${r.i === 0 ? "" : r.ajustado ? '<span class="tag">Pactado a mano</span>' : r.estado === "real" ? '<span class="tag real">Publicado</span>' : r.estado === "fijo" ? '<span class="tag">Fijo</span>' : `<span class="tag est">Estimado (${r.meses.filter(x => x.src !== "oficial" && x.src !== "manual").length} de ${r.meses.length})</span>`}</td>
+      <td class="noprint">${r.i === 0 ? "" : `<input style="width:120px;min-height:30px;padding:3px 6px" inputmode="decimal" data-aj="${r.i}" placeholder="—" value="${c.ajustados && c.ajustados[r.i] != null ? esc(String(c.ajustados[r.i]).replace(".", ",")) : ""}">`}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="mut">Pasá el dedo o el mouse por «Meses que toma» para ver el valor de cada mes. «Monto pactado»: si en un ajuste se acordó otro monto, cargalo y los siguientes se calculan desde ahí.</p>
+  </div>`;
+  grafico(c, R);
+}
+
+/* ---------- Gráfico (líneas escalonadas, una por escenario) ---------- */
+function grafico(c, R) {
+  const box = $("#graf"); if (!box) return;
+  const usaEsc = CAT[c.indice].tipo !== "fijo" && R.modo !== "conservador";
+  const series = usaEsc ? Object.keys(ESC).map((e, n) => ({ nombre: ESC[e], color: `var(--s${n + 1})`, R: e === R.escenario ? R : calcular(c, { escenario: e }) }))
+    : [{ nombre: R.modo === "conservador" && CAT[c.indice].tipo !== "fijo" ? "Conservador" : "Alquiler", color: "var(--s1)", R }];
+  const i0 = R.filas[0].desde, i1 = R.fin, n = i1 - i0 + 1;
+  const montoEn = (Rx, i) => { const r = Rx.filas.find(f => i >= f.desde && i <= f.hasta); return r ? r.monto : null; };
+  let max = 0, min = Infinity; for (const s of series) for (const f of s.R.filas) { max = Math.max(max, f.monto); min = Math.min(min, f.monto); }
+  if (!isFinite(min)) return;
+  const W = Math.max(300, Math.round(box.clientWidth || 760)), chico = W < 520, H = chico ? 230 : 280, L = chico ? 58 : 70, Rm = usaEsc ? (chico ? 70 : 90) : 16, T = 12, B = 30, pw = W - L - Rm, ph = H - T - B;
+  const lo = Math.max(0, min * 0.95), hi = max * 1.03 || 1;
+  const x = i => L + (n <= 1 ? 0 : (i - i0) / (n) * pw), y = v => T + ph - (v - lo) / (hi - lo) * ph;
+  const ticks = 4, yt = Array.from({ length: ticks + 1 }, (_, k) => lo + (hi - lo) * k / ticks);
+  const corto = v => v >= 1e6 ? (v / 1e6).toLocaleString("es-AR", { maximumFractionDigits: 2 }) + " M" : v >= 1e3 ? Math.round(v / 1e3).toLocaleString("es-AR") + " mil" : Math.round(v).toLocaleString("es-AR");
+  const paso = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(pw / 70))));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución del alquiler por mes">`;
+  for (const v of yt) svg += `<line x1="${L}" x2="${L + pw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--bd)" stroke-width="1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--tx2)">$ ${corto(v)}</text>`;
+  for (let i = i0; i <= i1; i += paso) svg += `<text x="${x(i)}" y="${H - 8}" font-size="11" fill="var(--tx2)">${MESES[i % 12]} ${String(Math.floor(i / 12)).slice(2)}</text>`;
+  const h = hoyIdx(); if (h >= i0 && h <= i1) svg += `<line x1="${x(h)}" x2="${x(h)}" y1="${T}" y2="${T + ph}" stroke="var(--tx2)" stroke-dasharray="3 3"/><text x="${x(h) + 4}" y="${T + 10}" font-size="11" fill="var(--tx2)">hoy</text>`;
+  const ends = [];
+  for (const s of series.slice().sort((a, b) => (a.R === R) - (b.R === R))) {
+    let d = ""; s.R.filas.forEach((f, k) => { d += (k ? `L${x(f.desde)},${y(f.monto)}` : `M${x(f.desde)},${y(f.monto)}`) + `L${x(f.hasta + 1)},${y(f.monto)}`; });
+    svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    ends.push({ s, yv: y(s.R.filas[s.R.filas.length - 1].monto) });
+  }
+  if (usaEsc) { ends.sort((a, b) => a.yv - b.yv); for (let k = 1; k < ends.length; k++) if (ends[k].yv - ends[k - 1].yv < 14) ends[k].yv = ends[k - 1].yv + 14;
+    for (const e of ends) svg += `<text x="${L + pw + 6}" y="${e.yv + 4}" font-size="12" fill="var(--tx)">${e.s.nombre}</text>`; }
+  svg += `<line id="gx" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="var(--tx2)" stroke-width="1" visibility="hidden"/><rect id="ghit" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+  box.innerHTML = (series.length > 1 ? `<div class="legend">${series.map(s => `<span><span class="sw" style="background:${s.color}"></span>${s.nombre}</span>`).join("")}</div>` : "") + svg + `<div class="tip"></div>`
+    + (usaEsc ? `<p class="mut">Las líneas se separan donde hay meses estimados; cargá los escenarios en <b>Índices</b>.</p>` : "");
+  const tip = $(".tip", box), gx = $("#gx", box), hit = $("#ghit", box), el = $("svg", box);
+  const mover = ev => {
+    const pt = el.createSVGPoint(); const t = ev.touches ? ev.touches[0] : ev; pt.x = t.clientX; pt.y = t.clientY;
+    const p = pt.matrixTransform(el.getScreenCTM().inverse());
+    const i = Math.min(i1, Math.max(i0, Math.floor(i0 + (p.x - L) / pw * n)));
+    gx.setAttribute("x1", x(i) + (x(i + 1) - x(i)) / 2); gx.setAttribute("x2", x(i) + (x(i + 1) - x(i)) / 2); gx.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${mesTxt(i)}</b>` + series.map(s => `<div><span class="sw" style="background:${s.color}"></span>${series.length > 1 ? s.nombre + ": " : ""}${fmt$(montoEn(s.R, i))}</div>`).join("");
+    tip.style.display = "block";
+    const bx = box.getBoundingClientRect(), tx = t.clientX - bx.left + 12;
+    tip.style.left = Math.min(tx, bx.width - tip.offsetWidth - 4) + "px"; tip.style.top = (t.clientY - bx.top - tip.offsetHeight - 10) + "px";
+  };
+  const salir = () => { tip.style.display = "none"; gx.setAttribute("visibility", "hidden"); };
+  hit.addEventListener("mousemove", mover); hit.addEventListener("touchmove", mover, { passive: true }); hit.addEventListener("touchstart", mover, { passive: true });
+  hit.addEventListener("mouseleave", salir); hit.addEventListener("touchend", () => setTimeout(salir, 1500));
+}
+
+/* ---------- Índices ---------- */
+let VI = { k: null, vista: "datos", todos: false, dia: 1 };
+function vIndices() {
+  const v = $("#v-indices"), hab = indicesHab().filter(k => CAT[k].tipo !== "fijo");
+  if (!hab.length) { v.innerHTML = `<div class="card vacio"><p>No hay índices habilitados. Habilitalos en <b>Ajustes</b>.</p></div>`; return; }
+  if (!hab.includes(VI.k)) VI.k = hab.includes(S.ajustes.indice) ? S.ajustes.indice : hab[0];
+  const k = VI.k, cat = CAT[k], dia = cat.tipo === "diario" ? VI.dia : 1, ult = ultimoPublicado(k, dia), H = hoy();
+  const ofi = oficialMensual(k, dia), claves = Object.keys(ofi).concat(Object.keys(S.manual[k] || {})).sort();
+  const primero = claves.length ? +claves[0].slice(0, 4) : H.y - 2;
+  const yDesde = VI.todos ? Math.min(primero, H.y - 2) : Math.max(primero, H.y - 2), yHasta = H.y + 3;
+  const esDatos = VI.vista === "datos";
+  let filas = "";
+  for (let y = yDesde; y <= yHasta; y++) {
+    let tds = "", prod = 1, comp = true;
+    for (let m = 0; m < 12; m++) {
+      const i = y * 12 + m, ym = idxYm(i), p = publicado(k, i, dia), e = S.estim[VI.vista]?.[k]?.[ym];
+      let val = null, cls = "", ro = false, tit = "";
+      if (esDatos) { val = p ? p.v : null; cls = p ? (p.src === "manual" ? "man" : "ofi") : ""; tit = p ? (p.src === "manual" ? `Manual (oficial: ${fmtCel(ofi[ym]) || "—"})` : "Oficial") : "Sin dato"; }
+      else if (p) { val = p.v; cls = "rep"; ro = true; tit = "Publicado (no se estima)"; }
+      else { val = e ?? null; cls = e != null ? "est" : ""; tit = "Estimación " + ESC[VI.vista]; }
+      if (val == null) comp = false; else prod *= 1 + val / 100;
+      tds += `<td><input class="${cls}" data-ym="${ym}" inputmode="decimal" value="${fmtCel(val)}" title="${esc(mesTxt(i) + " · " + tit)}"${ro ? " readonly" : ""}></td>`;
+    }
+    filas += `<tr><th>${y}</th>${tds}<th title="Acumulado del año">${comp ? fmtPct((prod - 1) * 100, 1) : "—"}</th></tr>`;
+  }
+  v.innerHTML = `
+  <div class="card">
+    <h2>Valores de los índices</h2>
+    <div class="lista">${hab.map(x => `<button data-a="vik" data-k="${x}" class="${x === k ? "on" : ""}">${esc(CAT[x].nombre)}</button>`).join("")}</div>
+    <p class="mut">${esc(cat.desc)} ${ult != null ? `Último dato publicado: <b>${mesTxt(ult)}</b>.` : "Sin datos todavía."} ${OF.generado ? `Datos oficiales bajados el ${new Date(OF.generado).toLocaleString("es-AR")}.` : ""}</p>
+    <div class="row noprint">
+      <div class="seg">${[["datos", "Publicados"], ...Object.entries(ESC)].map(([val, t]) => `<label><input type="radio" name="vista" data-a="vista" value="${val}"${VI.vista === val ? " checked" : ""}>${val === "datos" ? t : "Escenario " + t}</label>`).join("")}</div>
+      ${cat.tipo === "diario" ? `<div class="fld" style="max-width:190px;min-width:150px"><label>Día del mes para la variación</label><input type="number" min="1" max="31" data-a="dia" value="${dia}"></div>` : ""}
+      <label class="chk"><input type="checkbox" data-a="todos"${VI.todos ? " checked" : ""}>Todos los años</label>
+    </div>
+    <div class="ley"><span><i style="background:var(--c-ofi)"></i>Oficial</span><span><i style="background:var(--c-man)"></i>Cargado a mano (reemplaza al oficial)</span><span><i style="background:var(--c-est);border-style:dashed"></i>Estimado</span><span><i style="background:var(--c-rep)"></i>Publicado (en escenarios no se edita)</span></div>
+    <p class="mut">${esDatos ? "Variación mensual en %. Si escribís un valor, reemplaza al oficial de ese mes; si lo borrás, vuelve el oficial." : "Escribí la variación mensual (%) que esperás para cada mes sin dato publicado. Se usa en los modos Estimación y Rezago."}${cat.tipo === "diario" ? " Para los índices diarios, cada contrato calcula la variación con el día de su fecha de inicio; un valor cargado a mano vale para cualquier día." : ""}</p>
+    <div class="scroll"><table class="grid"><thead><tr><th></th>${MESES.map(m => `<th>${m}</th>`).join("")}<th>Año</th></tr></thead><tbody>${filas}</tbody></table></div>
+  </div>
+  ${esDatos ? "" : `<div class="card noprint"><h2>Completar el escenario ${ESC[VI.vista]}</h2>
+    <div class="row">
+      <div class="fld"><label>Desde</label><input type="month" id="rDesde" value="${idxYm(ult != null ? ult + 1 : hoyIdx())}"></div>
+      <div class="fld"><label>Hasta</label><input type="month" id="rHasta" value="${idxYm((ult != null ? ult + 1 : hoyIdx()) + 23)}"></div>
+      <div class="fld"><label>% mensual</label><input id="rVal" inputmode="decimal" placeholder="ej. 2,5"></div>
+      <button class="btn pri" data-a="rellenar">Completar</button>
+    </div>
+    <div class="row" style="margin-top:10px">${Object.keys(ESC).filter(e => e !== VI.vista).map(e => `<button class="btn" data-a="copiar" data-de="${e}">Copiar de ${ESC[e]}</button>`).join("")}<button class="btn del" data-a="borrarEsc">Borrar estimaciones</button></div>
+    <p class="mut">Completar escribe el mismo % en todos los meses sin dato publicado del rango.</p></div>`}
+  <div class="card noprint"><h2>Datos oficiales y archivos</h2>
+    <div class="row"><button class="btn pri" data-a="bajar">Actualizar datos oficiales</button><button class="btn" data-a="csvIdx">Exportar CSV de ${esc(cat.nombre)}</button><label class="btn">Importar CSV<input type="file" accept=".csv,text/csv" data-a="impIdx" hidden></label>${esDatos && S.manual[k] && Object.keys(S.manual[k]).length ? `<button class="btn del" data-a="borrarMan">Borrar lo cargado a mano</button>` : ""}</div>
+    <p class="mut">IPC, ICL, UVA y CER se bajan solos todos los días (fuentes: INDEC y BCRA). IPC CABA y Casa Propia se cargan a mano. El CSV tiene las columnas mes;publicado;manual;base;pesimista;optimista.</p></div>`;
+}
+
+/* ---------- Ajustes ---------- */
+function vAjustes() {
+  const a = S.ajustes, v = $("#v-ajustes");
+  v.innerHTML = `
+  <div class="card"><h2>Índices disponibles</h2><p class="mut">Los habilitados aparecen en la lista de cada contrato y en la pantalla Índices.</p>
+    ${Object.entries(CAT).map(([k, c]) => `<label class="chk"><input type="checkbox" data-hab="${k}"${a.habilitados[k] ? " checked" : ""}${k === a.indice ? " disabled title=\"Es el índice por defecto\"" : ""}><span><b>${esc(c.nombre)}</b> <span class="mut">— ${esc(c.desc)}</span></span></label>`).join("")}
+  </div>
+  <div class="card"><h2>Valores por defecto para contratos nuevos</h2>
+    <div class="row">
+      <div class="fld"><label>Índice por defecto</label><select data-aj="indice">${indicesHab().map(k => `<option value="${k}"${k === a.indice ? " selected" : ""}>${esc(CAT[k].nombre)}</option>`).join("")}</select></div>
+      <div class="fld"><label>Modo por defecto</label><select data-aj="modo">${Object.entries(MODOS).map(([m, t]) => `<option value="${m}"${m === a.modo ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="fld"><label>Meses de rezago (modo Rezago)</label><input type="number" min="0" max="12" data-aj="rezago" value="${a.rezago}"></div>
+      <div class="fld"><label>Escenario por defecto</label><select data-aj="escenario">${Object.entries(ESC).map(([e, t]) => `<option value="${e}"${e === a.escenario ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+    </div></div>
+  <div class="card"><h2>Cálculo y pantalla</h2>
+    <div class="row">
+      <div class="fld"><label>Redondeo del alquiler en cada ajuste</label><select data-aj="redondeo">${[[0, "Sin redondeo (centavos)"], [1, "Al peso"], [100, "A $ 100"], [1000, "A $ 1.000"]].map(([r, t]) => `<option value="${r}"${+a.redondeo === r ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="fld"><label>Tema</label><select data-aj="tema">${[["sistema", "Igual que el sistema"], ["claro", "Claro"], ["oscuro", "Oscuro"]].map(([t, n]) => `<option value="${t}"${a.tema === t ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+    </div></div>
+  <div class="card"><h2>Copia de seguridad</h2><p class="mut">Los datos se guardan solo en este navegador. Exportá una copia para pasarlos a otro equipo.</p>
+    <div class="row"><button class="btn" data-a="exp">Exportar copia (.json)</button><label class="btn">Importar copia<input type="file" accept=".json,application/json" data-a="imp" hidden></label><button class="btn del" data-a="reset">Borrar todo</button></div></div>`;
+}
+
+function vAyuda() {
+  $("#v-ayuda").innerHTML = `<div class="card"><h2>Cómo se calcula</h2>
+  <p><b>Ventana de cada ajuste.</b> En cada ajuste se multiplica el alquiler por el coeficiente del período: el producto de (1 + variación mensual) de los meses que toma.</p>
+  <ul>
+    <li><b>IPC, IPC CABA y Casa Propia</b> (mensuales): toman los meses anteriores al ajuste. Ejemplo: contrato de noviembre con ajuste trimestral → en febrero se aplica el IPC de noviembre, diciembre y enero.</li>
+    <li><b>ICL, UVA y CER</b> (diarios): el coeficiente es el valor del índice el día del ajuste dividido por el valor del último ajuste (o del inicio), tomando el día de la fecha de inicio del contrato.</li>
+    <li><b>Porcentaje fijo</b>: el mismo % en cada ajuste.</li>
+  </ul>
+  <p><b>Modos</b> (deciden qué hacer con los meses que todavía no tienen dato publicado):</p>
+  <ul>
+    <li><b>Conservador</b>: repiten el último valor publicado.</li>
+    <li><b>Estimación</b>: usan el valor que cargaste para ese mes en el escenario elegido (pantalla Índices). Si no cargaste nada, repiten el último publicado y el ajuste queda marcado como estimado.</li>
+    <li><b>Rezago</b>: todo el período se corre hacia atrás los meses de rezago (1 por defecto). En el ajuste de este mes o del próximo, si todavía falta publicar algún mes, se corre lo necesario para terminar en el último mes publicado. En ajustes más lejanos, los meses que sigan sin publicar usan la estimación.</li>
+  </ul>
+  <p><b>Escenarios.</b> Base, Pesimista y Optimista son tres juegos de estimaciones. El gráfico los compara cuando el modo es Estimación o Rezago.</p>
+  <p><b>Redondeo y montos pactados.</b> Si en Ajustes elegís redondeo, cada alquiler nuevo se redondea y el siguiente ajuste parte de ese monto. Si en un ajuste se pactó otro monto, cargalo en el cronograma.</p>
+  <p class="mut">Los resultados son orientativos: revisá siempre lo que dice tu contrato (índice, meses que toma y fechas). Fuentes de los datos oficiales: INDEC (IPC) y BCRA (ICL, UVA, CER).</p></div>`;
+}
+
+/* ---------- Archivos ---------- */
+function descargar(nombre, texto, tipo) { const b = new Blob([texto], { type: tipo }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+const n2 = v => v == null ? "" : String(Math.round(v * 10000) / 10000).replace(".", ",");
+function csvContrato(c) {
+  const R = calcular(c);
+  const filas = [["Período", "Desde", "Hasta", "Meses que toma", "Coeficiente", "Aumento %", "Alquiler", "Datos"]];
+  for (const r of R.filas) filas.push([r.i === 0 ? "Inicio" : "Ajuste " + r.i, idxYm(r.desde), idxYm(r.hasta), r.meses.length ? idxYm(r.meses[0].i) + " a " + idxYm(r.meses[r.meses.length - 1].i) : "", r.i ? n2(r.factor) : "", r.i ? n2(r.pct) : "", n2(r.monto), r.i ? (r.ajustado ? "Pactado" : r.estado) : ""]);
+  descargar((c.nombre || "contrato").replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]/g, "") + ".csv", "\ufeff" + filas.map(f => f.map(x => /[;"\n]/.test(x) ? `"${String(x).replace(/"/g, '""')}"` : x).join(";")).join("\n"), "text/csv");
+}
+function csvIndice(k) {
+  const ofi = oficialMensual(k, 1), man = S.manual[k] || {}, set = new Set([...Object.keys(ofi), ...Object.keys(man)]);
+  for (const e of Object.keys(ESC)) Object.keys(S.estim[e][k] || {}).forEach(x => set.add(x));
+  const filas = [["mes", "publicado", "manual", "base", "pesimista", "optimista"]];
+  for (const ym of [...set].sort()) filas.push([ym, n2(ofi[ym]), n2(man[ym]), n2(S.estim.base[k]?.[ym]), n2(S.estim.pesimista[k]?.[ym]), n2(S.estim.optimista[k]?.[ym])]);
+  descargar(`indice-${k}.csv`, "\ufeff" + filas.map(f => f.join(";")).join("\n"), "text/csv");
+}
+function importarCsvIndice(k, texto) {
+  const lineas = texto.replace(/^\ufeff/, "").split(/\r?\n/).filter(Boolean); if (!lineas.length) return 0;
+  const sep = lineas[0].includes(";") ? ";" : ",", cab = lineas[0].toLowerCase().split(sep).map(s => s.trim());
+  const col = n => cab.indexOf(n); let cuenta = 0;
+  for (const l of lineas.slice(1)) {
+    const c = l.split(sep), ym = (c[0] || "").trim().slice(0, 7); if (!/^\d{4}-\d{2}$/.test(ym)) continue;
+    const put = (obj, v) => { const x = num(v); if (x != null) { obj[ym] = x; cuenta++; } };
+    if (col("manual") >= 0) put(S.manual[k] = S.manual[k] || {}, c[col("manual")]);
+    for (const e of Object.keys(ESC)) if (col(e) >= 0) { S.estim[e][k] = S.estim[e][k] || {}; put(S.estim[e][k], c[col(e)]); }
+    if (cab.length === 2 && col("manual") < 0) put(S.manual[k] = S.manual[k] || {}, c[1]);   // mes;valor
+  }
+  return cuenta;
+}
+const leer = inp => new Promise((ok, mal) => { const f = inp.files && inp.files[0]; if (!f) return mal(); const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsText(f); });
+
+/* ---------- Eventos ---------- */
+let TAB = "contratos";
+function render() {
+  document.documentElement.dataset.tema = S.ajustes.tema === "sistema" ? "" : S.ajustes.tema;
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === TAB));
+  $$("main > section").forEach(s => s.classList.toggle("hide", s.id !== "v-" + TAB));
+  ({ contratos: vContratos, indices: vIndices, ajustes: vAjustes, ayuda: vAyuda })[TAB]();
+}
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; TAB = b.dataset.tab; try { localStorage.setItem("alq_tab", TAB); } catch (_) { } render(); window.scrollTo(0, 0); });
+
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-a]"); if (!t || t.tagName === "INPUT") return;
+  const c = contratoActual(), a = t.dataset.a;
+  if (a === "nuevo") nuevoContrato();
+  else if (a === "sel") { S.actual = t.dataset.id; guardar(); render(); }
+  else if (a === "dup" && c) { const d = JSON.parse(JSON.stringify(c)); d.id = uid(); d.nombre += " (copia)"; S.contratos.push(d); S.actual = d.id; guardar(); render(); }
+  else if (a === "borrar" && c) { if (!confirm(`¿Borrar «${c.nombre}»? No se puede deshacer.`)) return; S.contratos = S.contratos.filter(x => x !== c); S.actual = S.contratos[0]?.id || null; guardar(); render(); }
+  else if (a === "csv" && c) csvContrato(c);
+  else if (a === "imprimir") window.print();
+  else if (a === "vik") { VI.k = t.dataset.k; render(); }
+  else if (a === "bajar") bajarOficiales(false);
+  else if (a === "csvIdx") csvIndice(VI.k);
+  else if (a === "borrarMan") { if (!confirm(`¿Borrar los valores cargados a mano de ${CAT[VI.k].nombre}?`)) return; delete S.manual[VI.k]; guardar(); render(); }
+  else if (a === "rellenar") {
+    const d = $("#rDesde").value, h = $("#rHasta").value, v = num($("#rVal").value);
+    if (!d || !h || v == null) return toast("Completá desde, hasta y el %");
+    const k = VI.k, o = S.estim[VI.vista][k] = S.estim[VI.vista][k] || {}; let n = 0;
+    for (let i = ymIdx(d); i <= ymIdx(h); i++) if (!publicado(k, i, VI.dia)) { o[idxYm(i)] = v; n++; }
+    guardar(); render(); toast(`${n} meses completados`);
+  }
+  else if (a === "copiar") { const k = VI.k; S.estim[VI.vista][k] = Object.assign({}, S.estim[t.dataset.de][k] || {}); guardar(); render(); toast(`Copiado de ${ESC[t.dataset.de]}`); }
+  else if (a === "borrarEsc") { if (!confirm(`¿Borrar las estimaciones de ${CAT[VI.k].nombre} en el escenario ${ESC[VI.vista]}?`)) return; delete S.estim[VI.vista][VI.k]; guardar(); render(); }
+  else if (a === "exp") descargar(`calculadora-alquiler-${hoyISO()}.json`, JSON.stringify({ app: "calculadora-alquiler", version: APP_VERSION, datos: S }, null, 1), "application/json");
+  else if (a === "reset") { if (!confirm("¿Borrar todos los contratos, valores manuales y estimaciones? No se puede deshacer.")) return; S = DEF(); guardar(); render(); }
+});
+
+document.addEventListener("change", async e => {
+  const t = e.target, c = contratoActual();
+  if (t.dataset.f && c) {
+    const f = t.dataset.f; let v = t.value;
+    if (["monto", "fijo"].includes(f)) { v = num(v); if (v == null) return toast("Número inválido"); }
+    if (["duracion", "freq", "rezago"].includes(f)) v = Math.max(0, parseInt(v) || 0);
+    if (f === "duracion" && v < 1) v = 1;
+    if (f === "inicio" && !v) return;
+    c[f] = v; guardar(); render(); return;
+  }
+  if (t.dataset.aj && TAB === "contratos" && c) { const v = num(t.value); c.ajustados = c.ajustados || {}; if (v == null) delete c.ajustados[t.dataset.aj]; else c.ajustados[t.dataset.aj] = v; guardar(); render(); return; }
+  if (t.dataset.aj && TAB === "ajustes") { const f = t.dataset.aj; S.ajustes[f] = ["rezago", "redondeo"].includes(f) ? Math.max(0, parseInt(t.value) || 0) : t.value; if (f === "indice") S.ajustes.habilitados[t.value] = true; guardar(); render(); return; }
+  if (t.dataset.hab) { S.ajustes.habilitados[t.dataset.hab] = t.checked; guardar(); render(); return; }
+  if (t.dataset.ym) {
+    const k = VI.k, ym = t.dataset.ym, v = num(t.value);
+    if (t.value.trim() !== "" && v == null) { toast("Número inválido"); render(); return; }
+    const obj = VI.vista === "datos" ? (S.manual[k] = S.manual[k] || {}) : (S.estim[VI.vista][k] = S.estim[VI.vista][k] || {});
+    if (VI.vista === "datos" && v != null) { const o = oficialMensual(k, VI.dia)[ym]; if (o != null && Math.abs(o - v) < 0.005) { delete obj[ym]; guardar(); render(); return; } }
+    if (v == null) delete obj[ym]; else obj[ym] = v; guardar(); render(); return;
+  }
+  const a = t.dataset.a;
+  if (a === "vista") { VI.vista = t.value; render(); }
+  else if (a === "todos") { VI.todos = t.checked; render(); }
+  else if (a === "dia") { VI.dia = Math.min(31, Math.max(1, parseInt(t.value) || 1)); render(); }
+  else if (a === "impIdx") { try { const n = importarCsvIndice(VI.k, await leer(t)); guardar(); render(); toast(`${n} valores importados`); } catch (_) { toast("No se pudo leer el archivo"); } }
+  else if (a === "imp") {
+    try { const j = JSON.parse(await leer(t)); const d = j.datos || j; if (!d.contratos || !d.ajustes) throw 0;
+      if (!confirm("¿Reemplazar todo lo que hay en este navegador por la copia?")) return; S = Object.assign(DEF(), d); for (const k of Object.keys(ESC)) S.estim[k] = S.estim[k] || {}; guardar(); render(); toast("Copia importada"); }
+    catch (_) { toast("El archivo no es una copia de esta app"); }
+  }
+});
+
+let _rs; window.addEventListener("resize", () => { clearTimeout(_rs); _rs = setTimeout(() => { if (TAB === "contratos") { const c = contratoActual(); if (c) grafico(c, calcular(c)); } }, 200); });
+
+/* ---------- Arranque ---------- */
+cargar();
+try { TAB = localStorage.getItem("alq_tab") || "contratos"; } catch (_) { }
+if (!["contratos", "indices", "ajustes", "ayuda"].includes(TAB)) TAB = "contratos";
+render();
+bajarOficiales(true);
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js?v=" + encodeURIComponent(APP_VERSION)).catch(() => { });
+</script>
+<!-- ===== Versión (estándar caja de apps) — bloque autónomo =====
+     Requiere en el <head>: <meta name="app-version" content="vX.Y.Z">
+     y en el encabezado: <button id="verBtn" class="vs-ver" type="button">v—</button>
+     (o, si la app ya muestra su propio texto de versión, marcar ese elemento con data-vs-open:
+      al tocarlo abre el diálogo y no se le cambia el texto).
+     1) El número escrito en el HTML se ve siempre (sin conexión, Apps Script, caché vieja).
+     2) Fecha y Changelog desde las Releases de GitHub (sin conexión: última copia guardada).
+     3) Si GitHub tiene una versión más alta: aviso "Hay una versión nueva, recargá".
+        Se consulta al abrir, al volver a la app y cada 30 min (mínimo 10 min entre consultas).
+     4) Al abrir: si la página llegó vieja (caché del navegador o de GitHub Pages) y GitHub ya tiene una
+        versión más alta, recarga sola una vez por versión, solo si todavía no se tocó nada (primeros 8 s). -->
+<style>
+  .vs-ver{border:1px solid #d0d5dd;background:#fff;color:#555;font:600 12px system-ui,sans-serif;padding:3px 10px;border-radius:999px;cursor:pointer;vertical-align:middle}
+  .vs-ver.new,[data-vs-open].new{border-color:#d97706;color:#d97706}
+  [data-vs-open]{cursor:pointer}
+  .vs-upd{display:none;position:sticky;top:0;z-index:9998;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;background:#f59e0b;color:#1c1f26;font:14px system-ui,sans-serif}
+  .vs-upd.on{display:flex}
+  .vs-upd button,.vs-dlg .vs-acts button,.vs-dlg .vs-acts a{border:1px solid #c9ced6;border-radius:10px;padding:8px 13px;background:#fff;color:#1c1f26;font:14px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+  .vs-upd button{border-color:#1c1f26;background:#1c1f26;color:#fff}
+  .vs-dlg{border:1px solid #d0d5dd;border-radius:16px;padding:20px;max-width:min(560px,92vw);width:100%;font:15px/1.45 system-ui,sans-serif;color:#1c1f26;background:#fff}
+  .vs-dlg h3{margin:0 0 8px}.vs-dlg .vs-mut{color:#6b7280}
+  .vs-dlg .vs-rels{max-height:60vh;overflow:auto}
+  .vs-dlg .vs-rel{border-top:1px solid #e5e7eb;padding:10px 0}.vs-dlg .vs-rel pre{white-space:pre-wrap;font:inherit;font-size:14px;color:#6b7280;margin:4px 0 0}
+  .vs-dlg .vs-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}
+  @media print{.vs-ver,.vs-upd,.vs-dlg{display:none!important}}
+  .vs-dlg .vs-acts .vs-pri{background:#4f46e5;border-color:#4f46e5;color:#fff}
+</style>
+<div class="vs-upd" id="vsUpd" role="status"><span id="vsUpdTxt">Hay una versión nueva, recargá.</span><button type="button" id="vsUpdBtn">Recargar</button></div>
+<dialog class="vs-dlg" id="vsDlg"></dialog>
+<script>
+(function(){
+  const REPO = "luchorcompartidos/alquiler";                       // usuario/repo de GitHub
+  const LOG_FN = "";                   // función propia de Changelog de la app (vacío = usar el de GitHub)
+  const KEY  = "vs_rels_" + REPO;
+  const APP_VERSION = (document.querySelector('meta[name="app-version"]')||{}).content || "v—";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const fmt = s => new Date(s).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  const semv = t => (String(t).replace(/^v/,"").split(".").map(n=>parseInt(n)||0).concat([0,0,0])).slice(0,3);
+  const cmpV = (a,b) => { const x=semv(a), y=semv(b); for(let i=0;i<3;i++) if(x[i]!==y[i]) return y[i]-x[i]; return 0; };
+  let rels = null; try{ rels = JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){}
+  // Estado de la última consulta a GitHub: así el diálogo distingue "no está publicada" de "no se pudo consultar"
+  let relsAt = 0; try{ relsAt = +localStorage.getItem(KEY+"_t") || 0; }catch(e){}
+  let lastFail = false, loading = null;
+  // Recarga sola al abrir: solo si el usuario todavía no tocó nada (así no se pierde lo que esté escribiendo)
+  const T0 = Date.now(); let tocado = false;
+  ["pointerdown","keydown","input"].forEach(ev=>window.addEventListener(ev,()=>{ tocado = true; },{capture:true,passive:true}));
+  // Web instalada (Chrome/Edge → Instalar): se avisa igual; Recargar funciona dentro de la ventana de la app
+  const INSTALADA = !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  // Si el diálogo quedó fuera del <body> (bloque pegado al final), lo movemos
+  [$("vsUpd"),$("vsDlg")].forEach(el=>{ if(el && el.parentNode!==document.body) document.body.appendChild(el); });
+  document.body.insertBefore($("vsUpd"), document.body.firstChild);
+  // Dentro de Apps Script la app sale de la copia del script: recargar no alcanza, hay que actualizarlo.
+  const GAS = !!(window.google && window.google.script && window.google.script.run);
+  const REL_URL = `https://github.com/${REPO}/releases`;
+  if(GAS){ const ub=$("vsUpdBtn"); ub.textContent = "Ver Releases"; }
+  const ultima = () => rels && rels[0];
+  const hayNueva = () => !!(ultima() && APP_VERSION!=="v—" && cmpV(ultima().tag, APP_VERSION) < 0);
+  function show(){
+    const b = $("verBtn"), n = hayNueva();
+    if(b){ b.textContent = APP_VERSION + (n?" ⬆":""); b.classList.toggle("new", n); b.title = n ? "Hay una versión nueva: "+ultima().tag : "Versión"; }
+    document.querySelectorAll("[data-vs-open]").forEach(el=>{ el.classList.toggle("new", n); if(n) el.title = "Hay una versión nueva: "+ultima().tag; });
+    $("vsUpd").classList.toggle("on", n);
+    if(n) $("vsUpdTxt").textContent = GAS ? `Hay una versión nueva (${ultima().tag}): actualizá el script de Apps Script.`
+                                          : INSTALADA ? `Hay una versión nueva (${ultima().tag}): tocá Recargar (o cerrá y volvé a abrir la app).`
+                                          : `Hay una versión nueva (${ultima().tag}), recargá.`;
+  }
+  function load(){ if(!loading) loading = doLoad().finally(()=>{ loading = null; }); return loading; }
+  async function doLoad(){
+    try{
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100`,{headers:{Accept:"application/vnd.github+json"},cache:"no-store"});
+      if(!r.ok){ lastFail = true; return; }
+      lastFail = false; relsAt = Date.now(); try{ localStorage.setItem(KEY+"_t", String(relsAt)); }catch(e){}
+      rels = (await r.json()).filter(x=>!x.draft && !x.prerelease).map(x=>{
+        const f = (x.assets||[]).map(a=>a.updated_at).filter(Boolean).sort();
+        return { tag:x.tag_name, date:f.length?f[f.length-1]:(x.published_at||x.created_at), deArchivo:f.length>0, body:x.body||"" };
+      }).sort((a,b)=>cmpV(a.tag,b.tag));
+      try{ localStorage.setItem(KEY, JSON.stringify(rels)); }catch(e){}
+      show(); autoRecarga();
+    }catch(e){ lastFail = true; }
+  }
+  function autoRecarga(){
+    if(GAS || tocado || Date.now()-T0 > 8000 || !hayNueva()) return;
+    const k = "vs_auto_" + REPO, tag = ultima().tag;
+    // Una sola vez por versión: si GitHub Pages todavía no publicó la nueva, queda el aviso y no se repite
+    try{ if(sessionStorage.getItem(k) === tag) return; sessionStorage.setItem(k, tag); }catch(e){ return; }
+    recargar();
+  }
+  function recargar(){ if(GAS){ window.open(REL_URL, "_blank", "noopener"); return; } const u = new URL(location.href); u.searchParams.set("v", Date.now()); location.replace(u); }
+  function dlg(html){
+    const d = $("vsDlg"); d.innerHTML = html;
+    d.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>d.close());
+    if(!d.open) d.showModal(); return d;
+  }
+  let reintento = false;
+  function openVer(){
+    const r = (rels||[]).find(x=>x.tag===APP_VERSION), n = hayNueva();
+    const hace = relsAt ? ` (información de hace ${Math.max(1, Math.round((Date.now()-relsAt)/60000))} min)` : "";
+    // Si la lista guardada no tiene esta versión, se vuelve a consultar GitHub antes de concluir nada
+    if(!r && !reintento && navigator.onLine !== false){ reintento = true; dlg(`<h3>Versión ${esc(APP_VERSION)}</h3><p class="vs-mut">Consultando GitHub…</p>`); load().then(()=>{ if($("vsDlg").open) openVer(); reintento = false; }); return; }
+    const fecha = r ? (r.deArchivo?"Archivos actualizados el ":"Publicada el ")+"<b>"+fmt(r.date)+"</b>"
+                    : navigator.onLine === false ? `Sin conexión: no se puede consultar GitHub ahora${rels ? hace : ""}.`
+                    : lastFail ? `No se pudo consultar GitHub (puede ser un límite de consultas seguidas). Probá de nuevo en unos minutos${rels ? hace : ""}.`
+                    : rels ? "Esta versión todavía no figura en las Releases de GitHub. Se publica unos segundos después de cada entrega: probá de nuevo en un minuto."
+                    : "Fecha no disponible (requiere conexión).";
+    const d = dlg(`<h3>Versión ${esc(APP_VERSION)}</h3><p class="vs-mut">${fecha}</p>${n?`<p><b>Hay una versión nueva: ${esc(ultima().tag)}.</b>${GAS?" Para usarla, actualizá el script de Apps Script.":""}</p>`:""}
+      <div class="vs-acts">${n?`<button class="vs-pri" id="vsRec" type="button">${GAS?"Ver Releases":"↻ Recargar"}</button>`:""}<button ${n?"":'class="vs-pri"'} id="vsLog" type="button">📋 Changelog</button><button data-x type="button">Cerrar</button></div>`);
+    d.querySelector("#vsLog").onclick = () => { if(LOG_FN && typeof window[LOG_FN]==="function"){ d.close(); window[LOG_FN](); } else openLog(); };
+    const rb = d.querySelector("#vsRec"); if(rb) rb.onclick = recargar;
+  }
+  function openLog(){
+    const list = (rels||[]).map(r=>`<div class="vs-rel"><b>${esc(r.tag)}</b>${r.tag===APP_VERSION?' <span class="vs-mut">(la que estás usando)</span>':""} · <span class="vs-mut">${fmt(r.date)}</span>${r.body?`<pre>${esc(r.body)}</pre>`:""}</div>`).join("");
+    dlg(`<h3>Changelog</h3><div class="vs-rels">${list||'<p class="vs-mut">Sin datos todavía (requiere conexión).</p>'}</div>
+      <div class="vs-acts"><a href="${REL_URL}" target="_blank" rel="noopener">Ver Releases en GitHub ↗</a><button data-x type="button">Cerrar</button></div>`);
+  }
+  $("vsDlg").addEventListener("click", e=>{ if(e.target.id==="vsDlg") e.target.close(); });
+  if($("verBtn")) $("verBtn").addEventListener("click", openVer);
+  document.querySelectorAll("[data-vs-open]").forEach(el=>el.addEventListener("click", openVer));
+  window.VS = { abrir: openVer, version: APP_VERSION, hayNueva };
+  $("vsUpdBtn").addEventListener("click", recargar);
+  show(); load();
+  // Se vuelve a consultar al volver a la app, si la información tiene más de 10 minutos
+  document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible" && Date.now()-relsAt > 600000) load(); });
+  window.addEventListener("online", ()=>load());
+  // Y cada 30 min, para la pestaña fija o la app instalada que queda abierta todo el día
+  setInterval(()=>{ if(Date.now()-relsAt > 600000) load(); }, 1800000);
+})();
+</script>
+<!-- ===== fin bloque Versión ===== -->
+</body>
+</html>
