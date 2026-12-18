@@ -18,10 +18,10 @@
 ## 2. Etapa actual
 **Etapa 1.0 — Primera versión completa**
 - Objetivo: que el usuario la pruebe con sus contratos reales y que el flujo de índices baje los datos oficiales.
-- En curso: falta la prueba del usuario y la primera corrida de «Actualizar índices».
+- En curso: falta la prueba del usuario. «Actualizar índices» ya corre bien (IPC hasta nov-2026; ICL, UVA y CER hasta ene-2027).
 
 ## 3. Pendientes (en orden: el primero es la próxima tarea)
-1. Revisar la primera corrida de Actions → «Actualizar índices» y probar la app con un contrato real — listo cuando: `datos/indices.json` tiene IPC e ICL y el cálculo coincide con el de la inmobiliaria.
+1. Probar la app publicada con un contrato real (IPC y, si hay, ICL) — listo cuando: el cálculo coincide con el de la inmobiliaria o el contrato.
 2. Sumar la app a Mi Panel, a la caja de apps (`mapa-apps.md`) y a la tabla de ESTANDAR-VERSIONES.md del repo home.
 3. Ideas: fuente automática para IPC CABA y Casa Propia; aviso de próximo ajuste; compartir el cronograma.
 - Dudas abiertas: los ids de la API del BCRA (ICL 40, UVA 31, CER 30) se buscan por descripción; si el BCRA cambia la API, mirar el log del flujo.
@@ -30,6 +30,7 @@
 - 2026-12-18 Índices configurables en Ajustes: IPC (por defecto) e ICL habilitados; IPC CABA, Casa Propia, UVA, CER y fijo, deshabilitados hasta que se habiliten.
 - 2026-12-18 Modos para meses sin dato publicado: Conservador (repite el último publicado), Estimación (valor del escenario elegido; si falta, repite y marca) y Rezago (corre la ventana N meses, 1 por defecto; en el ajuste de este mes o del próximo, hasta el último mes publicado).
 - 2026-12-18 Ventana: índices mensuales toman los N meses anteriores al mes de ajuste; diarios, cociente entre el día de ajuste y el del ajuste anterior (día de la fecha de inicio). Todo se maneja como variación mensual.
+- 2026-12-18 IPC: la API de Series (apis.datos.gob.ar) da 504 o tarda desde Actions; el flujo prueba también el CSV del dataset 145 en infra.datos.gob.ar, que respondió. BCRA respondió con la API v4.0.
 - 2026-12-18 Datos oficiales por GitHub Actions (desde el navegador o el entorno de Claude no se llega a INDEC/BCRA); la carga manual reemplaza al oficial del mes.
 
 ## 5. Datos técnicos de esta app
