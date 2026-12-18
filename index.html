@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="app-version" content="v0.0.1">
+<meta name="app-version" content="v0.0.2">
 <title>Calculadora de Alquiler</title>
 <meta name="description" content="Calculadora de aumentos de alquiler en Argentina: IPC, ICL y otros índices, frecuencia de ajuste y proyección con índices estimados.">
 <meta name="theme-color" content="#2370cd">
@@ -99,8 +99,28 @@ details summary{cursor:pointer;font-weight:600}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1c1f26;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9999;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.on{opacity:1}
 .hide{display:none!important}
-@media (max-width:640px){main{padding:10px}.card{padding:12px}.kpi .v{font-size:19px}}
-@media print{header,nav,.noprint,.btn{display:none!important}body{background:#fff}.card{border:0;padding:0}.scroll{max-height:none}}
+.tag.aj{color:var(--pri);border-color:currentColor}
+.vtbl td,.vtbl th{vertical-align:top}
+.vtbl td .mut,.ctbl td .mut{font-size:12px}
+.tres{display:grid;gap:14px;grid-template-columns:1fr}
+.crono{min-width:0}
+.crono h3{text-transform:none;letter-spacing:0;font-size:15px;color:var(--tx)}
+.ctbl{font-size:13px}
+.ctbl th,.ctbl td{padding:4px 5px}
+.ctbl td:first-child{white-space:normal;min-width:86px}
+.ctbl td .mut{white-space:nowrap}
+.ctbl tr.aj td{border-top:2px solid var(--bd);background:var(--sur2)}
+.ctbl tr.aj.hoy td{background:var(--c-man)}
+.ctbl tr.mes td{border-bottom:1px dashed var(--bd);color:var(--tx2)}
+.ctbl tr.mes td:nth-child(3){color:var(--tx)}
+.ctbl .tag{font-size:10px;padding:0 5px}
+.ctbl input.pm{width:62px;min-height:28px;padding:2px 6px;text-align:right;font-size:13px;border-radius:7px}
+.ctbl input.monto{width:100px;min-height:30px;padding:3px 6px;text-align:right;font-size:13px}
+.ctbl input.man{background:var(--c-man);font-weight:700}
+.ctbl .scroll,.crono .scroll{max-height:75vh}
+@media (min-width:1000px){.tres{grid-template-columns:repeat(3,minmax(0,1fr))}main,.top,nav{max-width:1500px}}
+@media (max-width:640px){main{padding:10px}.card{padding:12px}.kpi .v{font-size:19px}.vtbl{font-size:13px}.vtbl th,.vtbl td{padding:6px 4px}.ctbl{font-size:12px}.ctbl th,.ctbl td{padding:3px 3px}.ctbl td:first-child{min-width:64px}.ctbl td:first-child .mut{white-space:normal}.ctbl td:nth-child(2) .mut{display:none}.ctbl .tag{font-size:9px;padding:0 3px}.ctbl input.monto{width:84px;font-size:12px}.ctbl input.pm{width:50px;font-size:12px}.crono .scroll{max-height:none}}
+@media print{header,nav,.noprint,.btn{display:none!important}body{background:#fff}.card{border:0;padding:0}.scroll{max-height:none!important}.tres{grid-template-columns:1fr!important}}
 </style>
 </head>
 <body>
@@ -246,7 +266,21 @@ function valorMes(c, k, i, modo, esc_, ctx) {
   if (ctx.ult == null) return { v: 0, src: "sindato" };
   return { v: ctx.ultV, src: "replica" };
 }
+/* Versiones del cronograma (conviven en pantalla):
+   calc → el cálculo con los índices; conf → con los montos confirmados (pactados) por el usuario;
+   pct → con los % del índice ajustados a mano para este contrato (por mes y/o redondeados a N decimales). */
+const VERS = { calc: "Calculado", conf: "Montos confirmados", pct: "% ajustados" };
+const VERS_D = { calc: "Con los índices, sin cambios manuales.", conf: "Con los montos que efectivamente pagaste o pactaste; los ajustes siguientes parten de ahí.", pct: "Con el % de cada mes ajustado a mano (o redondeado) solo para este contrato." };
+const redPct = (v, d) => d == null || d === "" ? v : Math.round(v * 10 ** d) / 10 ** d;
+function ajustarPct(c, i, r) {
+  const ym = idxYm(i), m = c.pctMan && c.pctMan[ym];
+  if (m != null) return { v: m, src: "ajustado", orig: r.v, origSrc: r.src };
+  const d = c.pctDec === "" || c.pctDec == null ? null : +c.pctDec;
+  if (d == null) return { ...r, orig: r.v, origSrc: r.src };
+  return { v: redPct(r.v, d), src: r.src, orig: r.v, origSrc: r.src, redondeado: true };
+}
 function calcular(c, opt = {}) {
+  const ver = opt.version || "calc";
   const modo = opt.modo || c.modo, esc_ = opt.escenario || c.escenario || S.ajustes.escenario;
   const k = c.indice, cat = CAT[k] || CAT.IPC;
   const [y0, m0, d0] = (c.inicio || hoyISO()).split("-").map(Number);
@@ -264,20 +298,21 @@ function calcular(c, opt = {}) {
       // Rezago en el ajuste de este mes o del próximo: si todavía falta publicar algún mes, se corre hasta el último publicado
       if (modo === "rezago" && ctx.ult != null && A <= hoyIdx() + 1) corr = Math.max(corr, A - cat.offset - ctx.ult);
       const fin = A - cat.offset - corr;
-      for (let i = fin - f + 1; i <= fin; i++) { const r = valorMes(c, k, i, modo, esc_, ctx); meses.push({ i, ...r }); factor *= 1 + r.v / 100; }
+      for (let i = fin - f + 1; i <= fin; i++) { let r = valorMes(c, k, i, modo, esc_, ctx); if (ver === "pct") r = ajustarPct(c, i, r); meses.push({ i, ...r }); factor *= 1 + r.v / 100; }
     }
-    let nuevo = monto * factor;
+    let nuevo = monto * factor; const calc0 = nuevo;
     if (red > 0) nuevo = Math.round(nuevo / red) * red;
-    const ov = c.ajustados && c.ajustados[n] != null ? +c.ajustados[n] : null;
+    const ov = ver === "conf" && c.ajustados && c.ajustados[n] != null ? +c.ajustados[n] : null;
     if (ov != null && ov > 0) nuevo = ov;
-    const est = meses.some(x => x.src !== "oficial" && x.src !== "manual");
+    const est = meses.some(x => !["oficial", "manual"].includes(x.origSrc || x.src));
     filas.push({ i: n, A, desde: A, hasta: Math.min(A + f, S0 + dur) - 1, monto: nuevo, pct: (nuevo / monto - 1) * 100, factor, meses,
-      estado: cat.tipo === "fijo" ? "fijo" : est ? "estimado" : "real", ajustado: ov != null && ov > 0, sinDato: meses.some(x => x.src === "sindato") });
+      estado: cat.tipo === "fijo" ? "fijo" : est ? "estimado" : "real", ajustado: ov != null && ov > 0, sinDato: meses.some(x => x.src === "sindato"),
+      pctMan: meses.some(x => x.src === "ajustado"), calc: calc0 });
     monto = nuevo;
   }
   const total = filas.reduce((s, r) => s + r.monto * (r.hasta - r.desde + 1), 0);
   const h = hoyIdx(), actual = filas.find(r => h >= r.desde && h <= r.hasta) || null, prox = filas.find(r => r.i > 0 && r.A > h) || null;
-  return { filas, total, actual, prox, modo, escenario: esc_, ult: ctx.ult, fin: S0 + dur - 1 };
+  return { filas, total, actual, prox, modo, escenario: esc_, ult: ctx.ult, fin: S0 + dur - 1, version: ver };
 }
 
 /* ---------- Contratos ---------- */
@@ -285,7 +320,7 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 function nuevoContrato() {
   const a = S.ajustes, h = hoy();
   const c = { id: uid(), nombre: "Contrato " + (S.contratos.length + 1), monto: 500000, inicio: `${h.y}-${String(h.m).padStart(2, "0")}-01`,
-    duracion: 24, freq: 3, indice: a.habilitados[a.indice] ? a.indice : "IPC", modo: a.modo, rezago: a.rezago, fijo: 5, escenario: a.escenario, notas: "", ajustados: {} };
+    duracion: 24, freq: 3, indice: a.habilitados[a.indice] ? a.indice : "IPC", modo: a.modo, rezago: a.rezago, fijo: 5, escenario: a.escenario, notas: "", ajustados: {}, pctMan: {}, pctDec: "" };
   S.contratos.push(c); S.actual = c.id; guardar(); render();
 }
 const contratoActual = () => S.contratos.find(c => c.id === S.actual) || S.contratos[0] || null;
@@ -296,18 +331,34 @@ function vContratos() {
   if (!c) { v.innerHTML = `<div class="card vacio"><h2>Todavía no hay contratos</h2><p class="mut">Cargá el monto, la fecha de inicio, el índice y la frecuencia, y la app arma el cronograma de aumentos.</p><button class="btn pri" data-a="nuevo">+ Nuevo contrato</button></div>`; return; }
   S.actual = c.id;
   const hab = indicesHab(); if (!hab.includes(c.indice)) hab.push(c.indice);
-  const R = calcular(c), cat = CAT[c.indice];
+  const RV = { calc: calcular(c), conf: calcular(c, { version: "conf" }), pct: calcular(c, { version: "pct" }) };
+  const R = RV.calc, cat = CAT[c.indice];
+  const nConf = Object.keys(c.ajustados || {}).length, nPct = Object.keys(c.pctMan || {}).length, decOn = c.pctDec !== "" && c.pctDec != null;
+  const estadoVer = { calc: "", conf: nConf ? `${nConf} monto${nConf > 1 ? "s" : ""} cargado${nConf > 1 ? "s" : ""}` : "sin montos cargados (igual al calculado)",
+    pct: cat.tipo === "fijo" ? "no aplica con porcentaje fijo" : (nPct || decOn) ? [nPct ? `${nPct} mes${nPct > 1 ? "es" : ""} ajustado${nPct > 1 ? "s" : ""}` : "", decOn ? `redondeo a ${c.pctDec} decimal${+c.pctDec === 1 ? "" : "es"}` : ""].filter(Boolean).join(" · ") : "sin cambios (igual al calculado)" };
   const opts = (arr, sel) => arr.map(([val, t]) => `<option value="${esc(val)}"${String(val) === String(sel) ? " selected" : ""}>${esc(t)}</option>`).join("");
   const freqs = [[1, "Mensual"], [2, "Bimestral"], [3, "Trimestral"], [4, "Cuatrimestral"], [6, "Semestral"], [12, "Anual"]];
   const durs = [[12, "12 meses"], [24, "24 meses"], [36, "36 meses"], [48, "48 meses"], [60, "60 meses"]];
   if (!durs.some(d => d[0] == c.duracion)) durs.push([c.duracion, c.duracion + " meses"]);
   const ultTxt = cat.tipo === "fijo" ? "" : R.ult == null ? `<div class="aviso">No hay datos de ${esc(cat.nombre)}. Bajá los datos oficiales o cargalos en <b>Índices</b>; mientras tanto el cálculo usa 0 %.</div>`
     : `<p class="mut">Último dato publicado de ${esc(cat.nombre)}: <b>${mesTxt(R.ult)}</b>${cat.tipo === "diario" ? ` (variación tomada el día ${+c.inicio.slice(8, 10)} de cada mes)` : ""}.</p>`;
+  const cabVer = `<th class="l"></th>${Object.keys(VERS).map(v => `<th><span class="sw" style="background:var(--s${Object.keys(VERS).indexOf(v) + 1})"></span>${VERS[v]}</th>`).join("")}`;
+  const ult = Rx => Rx.filas[Rx.filas.length - 1];
+  const resumen = `<div class="scroll"><table class="tbl vtbl"><thead><tr>${cabVer}</tr></thead><tbody>
+    <tr><td class="l">Alquiler actual</td>${Object.values(RV).map(Rx => `<td><b>${Rx.actual ? fmt$(Rx.actual.monto) : "—"}</b><div class="mut">${Rx.actual ? "desde " + mesTxt(Rx.actual.desde) : hoyIdx() < Rx.filas[0].desde ? "todavía no empezó" : "ya terminó"}</div></td>`).join("")}</tr>
+    <tr class="prox"><td class="l">Próximo ajuste</td>${Object.values(RV).map(Rx => `<td>${Rx.prox ? `${fmt$(Rx.prox.monto)}<div class="mut">${mesTxt(Rx.prox.A)} · ${fmtPct(Rx.prox.pct)}${Rx.prox.estado === "estimado" ? ' <span class="tag est">est.</span>' : ""}</div>` : "—"}</td>`).join("")}</tr>
+    <tr><td class="l">Último alquiler del contrato</td>${Object.values(RV).map(Rx => `<td>${fmt$(ult(Rx).monto)}<div class="mut">${fmtPct((ult(Rx).monto / Rx.filas[0].monto - 1) * 100, 1)} sobre el inicial</div></td>`).join("")}</tr>
+    <tr><td class="l">Total del contrato</td>${Object.values(RV).map(Rx => `<td>${fmt$(Rx.total)}${Rx !== R ? `<div class="mut">${Rx.total - R.total === 0 ? "igual al calculado" : (Rx.total > R.total ? "+" : "−") + fmt$(Math.abs(Rx.total - R.total)) + " vs. calculado"}</div>` : `<div class="mut">${+c.duracion} meses · ${cat.tipo === "fijo" ? "fijo" : "modo " + MODOS[R.modo]}</div>`}</td>`).join("")}</tr>
+    </tbody></table></div>`;
   const comp = cat.tipo === "fijo" || !R.prox ? "" : (() => {
-    const filas = Object.keys(MODOS).map(m => { const r = calcular(c, { modo: m }).filas.find(x => x.i === R.prox.i);
-      return `<tr${m === c.modo ? ' class="prox"' : ""}><td>${MODOS[m]}</td><td>${r.meses.length ? mesTxt(r.meses[0].i) + " – " + mesTxt(r.meses[r.meses.length - 1].i) : "—"}</td><td>${fmtPct(r.pct)}</td><td>${fmt$(r.monto)}</td><td>${r.estado === "real" ? '<span class="tag real">Con datos publicados</span>' : '<span class="tag est">Con meses estimados</span>'}</td></tr>`; }).join("");
-    return `<div class="card"><h2>Próximo ajuste (${mesTxt(R.prox.A)}) según el modo</h2><div class="scroll"><table class="tbl"><thead><tr><th>Modo</th><th class="l">Meses que toma</th><th>Aumento</th><th>Alquiler</th><th class="l">Datos</th></tr></thead><tbody>${filas}</tbody></table></div><p class="mut">Escenario de las estimaciones: ${ESC[R.escenario]}.</p></div>`;
+    const filas = Object.keys(MODOS).map(m => {
+      const rs = Object.keys(VERS).map(v => calcular(c, { modo: m, version: v }).filas.find(x => x.i === R.prox.i));
+      const r = rs[0];
+      return `<tr${m === c.modo ? ' class="prox"' : ""}><td class="l">${MODOS[m]}</td><td class="l">${r.meses.length ? mesTxt(r.meses[0].i) + " – " + mesTxt(r.meses[r.meses.length - 1].i) : "—"}<div class="mut">${r.meses.map(x => MESES[x.i % 12] + " " + fmtPct(x.v, 1)).join(" · ")}</div></td>${rs.map(x => `<td>${fmt$(x.monto)}<div class="mut">${fmtPct(x.pct)}</div></td>`).join("")}<td class="l">${r.estado === "real" ? '<span class="tag real">Publicados</span>' : '<span class="tag est">Con estimados</span>'}</td></tr>`; }).join("");
+    return `<div class="card"><h2>Próximo ajuste (${mesTxt(R.prox.A)}) según el modo</h2><div class="scroll"><table class="tbl vtbl"><thead><tr><th class="l">Modo</th><th class="l">Meses que toma</th>${cabVer.replace('<th class="l"></th>', "")}<th class="l">Datos</th></tr></thead><tbody>${filas}</tbody></table></div><p class="mut">Escenario de las estimaciones: ${ESC[R.escenario]}. En cada modo se ven las tres versiones del cronograma.</p></div>`;
   })();
+  const usaEsc = cat.tipo !== "fijo" && R.modo !== "conservador";
+  if (!usaEsc && GV === "escenarios") GV = "versiones";
   v.innerHTML = `
   <div class="lista noprint">${S.contratos.map(x => `<button data-a="sel" data-id="${x.id}" class="${x.id === c.id ? "on" : ""}">${esc(x.nombre || "Sin nombre")}</button>`).join("")}<button data-a="nuevo">+ Nuevo</button></div>
   <div class="card noprint">
@@ -333,42 +384,66 @@ function vContratos() {
     ${ultTxt}
   </div>
   <div class="card">
-    <h2>${esc(c.nombre)}</h2>
-    <div class="kpis">
-      <div class="kpi"><div class="k">Alquiler actual</div><div class="v">${R.actual ? fmt$(R.actual.monto) : "—"}</div><div class="s">${R.actual ? "desde " + mesTxt(R.actual.desde) : hoyIdx() < R.filas[0].desde ? "el contrato todavía no empezó" : "el contrato ya terminó"}</div></div>
-      <div class="kpi"><div class="k">Próximo ajuste</div><div class="v">${R.prox ? fmt$(R.prox.monto) : "—"}</div><div class="s">${R.prox ? `${mesTxt(R.prox.A)} · ${fmtPct(R.prox.pct)} ${R.prox.estado === "estimado" ? '<span class="tag est">estimado</span>' : ""}` : "no quedan ajustes"}</div></div>
-      <div class="kpi"><div class="k">Último alquiler del contrato</div><div class="v">${fmt$(R.filas[R.filas.length - 1].monto)}</div><div class="s">${fmtPct((R.filas[R.filas.length - 1].monto / R.filas[0].monto - 1) * 100, 1)} sobre el inicial</div></div>
-      <div class="kpi"><div class="k">Total del contrato</div><div class="v">${fmt$(R.total)}</div><div class="s">${+c.duracion} meses · modo ${cat.tipo === "fijo" ? "fijo" : MODOS[R.modo]}</div></div>
-    </div>
+    <h2>${esc(c.nombre)} — resumen de las tres versiones</h2>
+    ${resumen}
+    <p class="mut">${Object.keys(VERS).filter(x => x !== "calc").map(x => `<b>${VERS[x]}:</b> ${estadoVer[x]}.`).join(" ")}</p>
   </div>
-  <div class="card"><h2>Evolución del alquiler</h2><div id="graf" class="chart"></div></div>
+  <div class="card"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Evolución del alquiler</h2>
+    ${usaEsc ? `<div class="seg noprint">${[["versiones", "Tres versiones"], ["escenarios", "Escenarios (calculado)"]].map(([g, t]) => `<label><input type="radio" name="gv" data-a="gv" value="${g}"${GV === g ? " checked" : ""}>${t}</label>`).join("")}</div>` : ""}</div>
+    <div id="graf" class="chart"></div></div>
   ${comp}
   <div class="card">
-    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Cronograma</h2>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Cronogramas</h2>
       <div class="row noprint"><button class="btn sm" data-a="csv">Exportar CSV</button><button class="btn sm" data-a="imprimir">Imprimir</button></div></div>
-    <div class="scroll"><table class="tbl"><thead><tr><th>Período</th><th class="l">Desde – hasta</th><th class="l">Meses que toma</th><th>Coeficiente</th><th>Aumento</th><th>Alquiler</th><th class="l">Datos</th><th class="noprint">Monto pactado</th></tr></thead><tbody>
-    ${R.filas.map(r => `<tr class="${R.actual === r ? "hoy" : ""} ${R.prox === r ? "prox" : ""}"><td>${r.i === 0 ? "Inicio" : "Ajuste " + r.i}</td><td class="l">${mesTxt(r.desde)} – ${mesTxt(r.hasta)}</td>
-      <td class="l" title="${esc(r.meses.map(x => mesTxt(x.i) + ": " + fmtPct(x.v) + " (" + ({ oficial: "oficial", manual: "manual", estim: "estimado", replica: "repite el último publicado", sindato: "sin dato" }[x.src]) + ")").join("\n"))}">${r.meses.length ? mesTxt(r.meses[0].i) + " – " + mesTxt(r.meses[r.meses.length - 1].i) : r.i === 0 ? "" : "—"}</td>
-      <td>${r.i === 0 ? "" : r.factor.toLocaleString("es-AR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}</td><td>${r.i === 0 ? "" : fmtPct(r.pct)}</td><td>${fmt$(r.monto)}</td>
-      <td class="l">${r.i === 0 ? "" : r.ajustado ? '<span class="tag">Pactado a mano</span>' : r.estado === "real" ? '<span class="tag real">Publicado</span>' : r.estado === "fijo" ? '<span class="tag">Fijo</span>' : `<span class="tag est">Estimado (${r.meses.filter(x => x.src !== "oficial" && x.src !== "manual").length} de ${r.meses.length})</span>`}</td>
-      <td class="noprint">${r.i === 0 ? "" : `<input style="width:120px;min-height:30px;padding:3px 6px" inputmode="decimal" data-aj="${r.i}" placeholder="—" value="${c.ajustados && c.ajustados[r.i] != null ? esc(String(c.ajustados[r.i]).replace(".", ",")) : ""}">`}</td></tr>`).join("")}
-    </tbody></table></div>
-    <p class="mut">Pasá el dedo o el mouse por «Meses que toma» para ver el valor de cada mes. «Monto pactado»: si en un ajuste se acordó otro monto, cargalo y los siguientes se calculan desde ahí.</p>
+    <p class="mut">Las tres versiones conviven: cada ajuste muestra, mes por mes, el % del índice que toma. ${cat.tipo === "fijo" ? "" : "Etiquetas: <span class=\"tag real\">Of.</span> oficial · <span class=\"tag\">Man.</span> cargado a mano en Índices · <span class=\"tag est\">Est.</span> estimado · <span class=\"tag est\">Rep.</span> repite el último publicado · <span class=\"tag aj\">Aj.</span> ajustado en este contrato."}</p>
+    <div class="tres">${Object.keys(VERS).map(x => tablaCrono(c, RV[x], x, estadoVer[x])).join("")}</div>
   </div>`;
-  grafico(c, R);
+  grafico(c, R, RV);
+}
+
+const SRC_T = { oficial: ["Of.", "real", "oficial"], manual: ["Man.", "", "cargado a mano en Índices"], estim: ["Est.", "est", "estimado"], replica: ["Rep.", "est", "repite el último publicado"], sindato: ["S/d", "est", "sin dato"], ajustado: ["Aj.", "aj", "ajustado en este contrato"] };
+const pctCel = v => v == null ? "" : String(Math.round(v * 10000) / 10000).replace(".", ",");
+function tablaCrono(c, Rx, ver, estado) {
+  const fijo = CAT[c.indice].tipo === "fijo", n = Object.keys(VERS).indexOf(ver) + 1;
+  let filas = "";
+  for (const r of Rx.filas) {
+    const cls = `aj ${Rx.actual === r ? "hoy" : ""} ${Rx.prox === r ? "prox" : ""}`;
+    const tag = r.i === 0 ? "" : r.ajustado ? '<span class="tag aj">Confirmado</span>' : r.pctMan ? '<span class="tag aj">% ajustado</span>' : r.estado === "real" ? '<span class="tag real">Publicado</span>' : r.estado === "fijo" ? '<span class="tag">Fijo</span>' : `<span class="tag est">Estimado ${r.meses.filter(x => !["oficial", "manual"].includes(x.origSrc || x.src)).length}/${r.meses.length}</span>`;
+    const montoCel = ver === "conf" && r.i > 0
+      ? `<input class="monto${r.ajustado ? " man" : ""}" inputmode="decimal" data-aj="${r.i}" placeholder="${esc(fmt$(r.calc).replace("$ ", ""))}" value="${c.ajustados && c.ajustados[r.i] != null ? esc(String(c.ajustados[r.i]).replace(".", ",")) : ""}" title="Monto confirmado (vacío = el calculado)">`
+      : `<b>${fmt$(r.monto)}</b>`;
+    filas += `<tr class="${cls}"><td class="l"><b>${r.i === 0 ? "Inicio" : "Ajuste " + r.i}</b><div class="mut">${mesTxt(r.desde)} – ${mesTxt(r.hasta)}</div></td>
+      <td class="l">${r.i === 0 ? "" : fijo ? fmtPct(+c.fijo || 0) + " fijo" : r.meses.length + " meses" + `<div class="mut">coef. ${r.factor.toLocaleString("es-AR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}</div>`}</td>
+      <td>${r.i === 0 ? "" : fmtPct(r.pct)}</td><td>${montoCel}<div>${tag}</div></td></tr>`;
+    for (const m of r.meses) {
+      const t = SRC_T[m.src] || ["", "", ""], ot = m.orig != null && m.src === "ajustado" ? ` · original ${fmtPct(m.orig)} (${(SRC_T[m.origSrc] || [])[2] || ""})` : m.redondeado ? ` · sin redondear ${fmtPct(m.orig, 4)}` : "";
+      const val = ver === "pct"
+        ? `<input class="pm${m.src === "ajustado" ? " man" : ""}" inputmode="decimal" data-pm="${idxYm(m.i)}" value="${pctCel(m.v)}" title="${esc(mesTxt(m.i) + ": " + t[2] + ot)}"> %`
+        : `<span title="${esc(t[2] + ot)}">${fmtPct(m.v)}</span>`;
+      filas += `<tr class="mes"><td class="l"></td><td class="l">${mesTxt(m.i)} <span class="tag ${t[1]}" title="${esc(t[2])}">${t[0]}</span></td><td>${val}</td><td></td></tr>`;
+    }
+  }
+  const ctrl = ver === "conf" ? `<button class="btn sm del noprint" data-a="borrarConf"${Object.keys(c.ajustados || {}).length ? "" : " disabled"}>Borrar montos</button>`
+    : ver === "pct" && !fijo ? `<span class="noprint" style="display:inline-flex;gap:6px;align-items:center"><select data-f="pctDec" style="min-height:30px;padding:3px 6px" title="Redondear el % de cada mes">${[["", "Sin redondeo"], [0, "Redondear a 0 dec."], [1, "Redondear a 1 dec."], [2, "Redondear a 2 dec."]].map(([d, t]) => `<option value="${d}"${String(c.pctDec ?? "") === String(d) ? " selected" : ""}>${t}</option>`).join("")}</select><button class="btn sm del" data-a="borrarPct"${Object.keys(c.pctMan || {}).length ? "" : " disabled"}>Borrar %</button></span>` : "";
+  return `<div class="crono"><div class="row" style="justify-content:space-between;align-items:center;gap:6px"><h3 style="margin:6px 0"><span class="sw" style="background:var(--s${n})"></span>${VERS[ver]}</h3>${ctrl}</div>
+    <p class="mut" style="margin:0 0 6px">${VERS_D[ver]}${estado ? ` <i>(${esc(estado)})</i>` : ""} Total: <b>${fmt$(Rx.total)}</b>.</p>
+    <div class="scroll"><table class="tbl ctbl"><thead><tr><th class="l">Período</th><th class="l">Mes</th><th>% índice</th><th>Alquiler</th></tr></thead><tbody>${filas}</tbody></table></div></div>`;
 }
 
 /* ---------- Gráfico (líneas escalonadas, una por escenario) ---------- */
-function grafico(c, R) {
+let GV = "versiones";   // gráfico: tres versiones del cronograma o escenarios del calculado
+function grafico(c, R, RV) {
   const box = $("#graf"); if (!box) return;
-  const usaEsc = CAT[c.indice].tipo !== "fijo" && R.modo !== "conservador";
+  RV = RV || { calc: R, conf: calcular(c, { version: "conf" }), pct: calcular(c, { version: "pct" }) };
+  const usaEsc = CAT[c.indice].tipo !== "fijo" && R.modo !== "conservador" && GV === "escenarios";
   const series = usaEsc ? Object.keys(ESC).map((e, n) => ({ nombre: ESC[e], color: `var(--s${n + 1})`, R: e === R.escenario ? R : calcular(c, { escenario: e }) }))
-    : [{ nombre: R.modo === "conservador" && CAT[c.indice].tipo !== "fijo" ? "Conservador" : "Alquiler", color: "var(--s1)", R }];
+    : Object.keys(VERS).map((v, n) => ({ nombre: VERS[v], color: `var(--s${n + 1})`, R: RV[v], corto: ["Calc.", "Conf.", "% aj."][n], dash: n === 1 ? "6 4" : n === 2 ? "2 3" : "" }));
+  const multi = series.length > 1;
   const i0 = R.filas[0].desde, i1 = R.fin, n = i1 - i0 + 1;
   const montoEn = (Rx, i) => { const r = Rx.filas.find(f => i >= f.desde && i <= f.hasta); return r ? r.monto : null; };
   let max = 0, min = Infinity; for (const s of series) for (const f of s.R.filas) { max = Math.max(max, f.monto); min = Math.min(min, f.monto); }
   if (!isFinite(min)) return;
-  const W = Math.max(300, Math.round(box.clientWidth || 760)), chico = W < 520, H = chico ? 230 : 280, L = chico ? 58 : 70, Rm = usaEsc ? (chico ? 70 : 90) : 16, T = 12, B = 30, pw = W - L - Rm, ph = H - T - B;
+  const W = Math.max(300, Math.round(box.clientWidth || 760)), chico = W < 520, H = chico ? 230 : 280, L = chico ? 58 : 70, Rm = multi ? (chico ? 80 : 130) : 16, T = 12, B = 30, pw = W - L - Rm, ph = H - T - B;
   const lo = Math.max(0, min * 0.95), hi = max * 1.03 || 1;
   const x = i => L + (n <= 1 ? 0 : (i - i0) / (n) * pw), y = v => T + ph - (v - lo) / (hi - lo) * ph;
   const ticks = 4, yt = Array.from({ length: ticks + 1 }, (_, k) => lo + (hi - lo) * k / ticks);
@@ -381,14 +456,14 @@ function grafico(c, R) {
   const ends = [];
   for (const s of series.slice().sort((a, b) => (a.R === R) - (b.R === R))) {
     let d = ""; s.R.filas.forEach((f, k) => { d += (k ? `L${x(f.desde)},${y(f.monto)}` : `M${x(f.desde)},${y(f.monto)}`) + `L${x(f.hasta + 1)},${y(f.monto)}`; });
-    svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    svg += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"${s.dash ? ` stroke-dasharray="${s.dash}"` : ""}/>`;
     ends.push({ s, yv: y(s.R.filas[s.R.filas.length - 1].monto) });
   }
-  if (usaEsc) { ends.sort((a, b) => a.yv - b.yv); for (let k = 1; k < ends.length; k++) if (ends[k].yv - ends[k - 1].yv < 14) ends[k].yv = ends[k - 1].yv + 14;
-    for (const e of ends) svg += `<text x="${L + pw + 6}" y="${e.yv + 4}" font-size="12" fill="var(--tx)">${e.s.nombre}</text>`; }
+  if (multi) { ends.sort((a, b) => a.yv - b.yv); for (let k = 1; k < ends.length; k++) if (ends[k].yv - ends[k - 1].yv < 14) ends[k].yv = ends[k - 1].yv + 14;
+    for (const e of ends) svg += `<text x="${L + pw + 6}" y="${e.yv + 4}" font-size="12" fill="var(--tx)">${chico && e.s.corto ? e.s.corto : e.s.nombre}</text>`; }
   svg += `<line id="gx" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="var(--tx2)" stroke-width="1" visibility="hidden"/><rect id="ghit" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
   box.innerHTML = (series.length > 1 ? `<div class="legend">${series.map(s => `<span><span class="sw" style="background:${s.color}"></span>${s.nombre}</span>`).join("")}</div>` : "") + svg + `<div class="tip"></div>`
-    + (usaEsc ? `<p class="mut">Las líneas se separan donde hay meses estimados; cargá los escenarios en <b>Índices</b>.</p>` : "");
+    + (usaEsc ? `<p class="mut">Las líneas se separan donde hay meses estimados; cargá los escenarios en <b>Índices</b>.</p>` : `<p class="mut">Si una versión no tiene cambios cargados, su línea queda encima de la del calculado.</p>`);
   const tip = $(".tip", box), gx = $("#gx", box), hit = $("#ghit", box), el = $("svg", box);
   const mover = ev => {
     const pt = el.createSVGPoint(); const t = ev.touches ? ev.touches[0] : ev; pt.x = t.clientX; pt.y = t.clientY;
@@ -496,7 +571,14 @@ function vAyuda() {
     <li><b>Rezago</b>: todo el período se corre hacia atrás los meses de rezago (1 por defecto). En el ajuste de este mes o del próximo, si todavía falta publicar algún mes, se corre lo necesario para terminar en el último mes publicado. En ajustes más lejanos, los meses que sigan sin publicar usan la estimación.</li>
   </ul>
   <p><b>Escenarios.</b> Base, Pesimista y Optimista son tres juegos de estimaciones. El gráfico los compara cuando el modo es Estimación o Rezago.</p>
-  <p><b>Redondeo y montos pactados.</b> Si en Ajustes elegís redondeo, cada alquiler nuevo se redondea y el siguiente ajuste parte de ese monto. Si en un ajuste se pactó otro monto, cargalo en el cronograma.</p>
+  <p><b>Redondeo.</b> Si en Ajustes elegís redondeo, cada alquiler nuevo se redondea y el siguiente ajuste parte de ese monto.</p>
+  <p><b>Tres versiones del cronograma.</b> Todos los cuadros (resumen, gráfico, próximo ajuste y cronogramas) muestran a la vez:</p>
+  <ul>
+    <li><b>Calculado</b>: con los índices, sin cambios manuales.</li>
+    <li><b>Montos confirmados</b>: cargás el monto que efectivamente pagaste o pactaste en cada ajuste; los ajustes siguientes se calculan desde ese monto.</li>
+    <li><b>% ajustados</b>: cambiás el % de cualquier mes solo para ese contrato, o redondeás todos los % (por ejemplo, a 1 decimal, como suelen publicarse). No cambia la pantalla Índices.</li>
+  </ul>
+  <p>En cada cronograma se ve, mes por mes, el % del índice que toma cada ajuste y de dónde sale (oficial, cargado a mano, estimado, repetido o ajustado).</p>
   <p class="mut">Los resultados son orientativos: revisá siempre lo que dice tu contrato (índice, meses que toma y fechas). Fuentes de los datos oficiales: INDEC (IPC) y BCRA (ICL, UVA, CER).</p></div>`;
 }
 
@@ -504,9 +586,13 @@ function vAyuda() {
 function descargar(nombre, texto, tipo) { const b = new Blob([texto], { type: tipo }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 const n2 = v => v == null ? "" : String(Math.round(v * 10000) / 10000).replace(".", ",");
 function csvContrato(c) {
-  const R = calcular(c);
-  const filas = [["Período", "Desde", "Hasta", "Meses que toma", "Coeficiente", "Aumento %", "Alquiler", "Datos"]];
-  for (const r of R.filas) filas.push([r.i === 0 ? "Inicio" : "Ajuste " + r.i, idxYm(r.desde), idxYm(r.hasta), r.meses.length ? idxYm(r.meses[0].i) + " a " + idxYm(r.meses[r.meses.length - 1].i) : "", r.i ? n2(r.factor) : "", r.i ? n2(r.pct) : "", n2(r.monto), r.i ? (r.ajustado ? "Pactado" : r.estado) : ""]);
+  const RV = Object.fromEntries(Object.keys(VERS).map(v => [v, calcular(c, { version: v })]));
+  const filas = [["Período", "Desde", "Hasta", "Mes del índice", "% calculado", "Origen", "% ajustado", "Aumento % calculado", "Alquiler calculado", "Aumento % confirmados", "Alquiler confirmado", "Aumento % ajustados", "Alquiler % ajustados", "Datos"]];
+  RV.calc.filas.forEach((r, k) => {
+    const cf = RV.conf.filas[k], pa = RV.pct.filas[k];
+    filas.push([r.i === 0 ? "Inicio" : "Ajuste " + r.i, idxYm(r.desde), idxYm(r.hasta), "", "", "", "", r.i ? n2(r.pct) : "", n2(r.monto), r.i ? n2(cf.pct) : "", n2(cf.monto), r.i ? n2(pa.pct) : "", n2(pa.monto), r.i ? (cf.ajustado ? "Confirmado; " : "") + r.estado : ""]);
+    r.meses.forEach((m, j) => { const mp = pa.meses[j] || m; filas.push(["", "", "", idxYm(m.i), n2(m.v), (SRC_T[m.src] || [])[2] || "", n2(mp.v), "", "", "", "", "", "", ""]); });
+  });
   descargar((c.nombre || "contrato").replace(/[^\w\- áéíóúñÁÉÍÓÚÑ]/g, "") + ".csv", "\ufeff" + filas.map(f => f.map(x => /[;"\n]/.test(x) ? `"${String(x).replace(/"/g, '""')}"` : x).join(";")).join("\n"), "text/csv");
 }
 function csvIndice(k) {
@@ -549,6 +635,8 @@ document.addEventListener("click", async e => {
   else if (a === "dup" && c) { const d = JSON.parse(JSON.stringify(c)); d.id = uid(); d.nombre += " (copia)"; S.contratos.push(d); S.actual = d.id; guardar(); render(); }
   else if (a === "borrar" && c) { if (!confirm(`¿Borrar «${c.nombre}»? No se puede deshacer.`)) return; S.contratos = S.contratos.filter(x => x !== c); S.actual = S.contratos[0]?.id || null; guardar(); render(); }
   else if (a === "csv" && c) csvContrato(c);
+  else if (a === "borrarConf" && c) { if (!confirm("¿Borrar los montos confirmados de este contrato?")) return; c.ajustados = {}; guardar(); render(); }
+  else if (a === "borrarPct" && c) { if (!confirm("¿Borrar los % ajustados a mano de este contrato?")) return; c.pctMan = {}; guardar(); render(); }
   else if (a === "imprimir") window.print();
   else if (a === "vik") { VI.k = t.dataset.k; render(); }
   else if (a === "bajar") bajarOficiales(false);
@@ -579,6 +667,16 @@ document.addEventListener("change", async e => {
   }
   if (t.dataset.aj && TAB === "contratos" && c) { const v = num(t.value); c.ajustados = c.ajustados || {}; if (v == null) delete c.ajustados[t.dataset.aj]; else c.ajustados[t.dataset.aj] = v; guardar(); render(); return; }
   if (t.dataset.aj && TAB === "ajustes") { const f = t.dataset.aj; S.ajustes[f] = ["rezago", "redondeo"].includes(f) ? Math.max(0, parseInt(t.value) || 0) : t.value; if (f === "indice") S.ajustes.habilitados[t.value] = true; guardar(); render(); return; }
+  if (t.dataset.pm && c) {
+    const ym = t.dataset.pm, v = num(t.value); c.pctMan = c.pctMan || {};
+    if (t.value.trim() !== "" && v == null) { toast("Número inválido"); render(); return; }
+    delete c.pctMan[ym];
+    if (v != null) {   // si coincide con el valor que ya daría el cálculo (con el redondeo elegido), no se guarda como ajuste
+      const m = calcular(c, { version: "pct" }).filas.flatMap(f => f.meses).find(x => idxYm(x.i) === ym);
+      if (!m || Math.abs(m.v - v) > 0.00005) c.pctMan[ym] = v;
+    }
+    guardar(); render(); return;
+  }
   if (t.dataset.hab) { S.ajustes.habilitados[t.dataset.hab] = t.checked; guardar(); render(); return; }
   if (t.dataset.ym) {
     const k = VI.k, ym = t.dataset.ym, v = num(t.value);
@@ -588,7 +686,8 @@ document.addEventListener("change", async e => {
     if (v == null) delete obj[ym]; else obj[ym] = v; guardar(); render(); return;
   }
   const a = t.dataset.a;
-  if (a === "vista") { VI.vista = t.value; render(); }
+  if (a === "gv") { GV = t.value; render(); }
+  else if (a === "vista") { VI.vista = t.value; render(); }
   else if (a === "todos") { VI.todos = t.checked; render(); }
   else if (a === "dia") { VI.dia = Math.min(31, Math.max(1, parseInt(t.value) || 1)); render(); }
   else if (a === "impIdx") { try { const n = importarCsvIndice(VI.k, await leer(t)); guardar(); render(); toast(`${n} valores importados`); } catch (_) { toast("No se pudo leer el archivo"); } }
