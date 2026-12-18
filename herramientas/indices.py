@@ -13,6 +13,7 @@ import csv
 import io
 import json
 import sys
+import time
 import warnings
 from datetime import date, datetime, timezone
 
@@ -22,9 +23,12 @@ SALIDA = "datos/indices.json"
 DESDE_DIARIO = "2019-01-01"
 UA = {"User-Agent": "calculadora-alquiler (github.com/luchorcompartidos/alquiler)"}
 
+IPC_SERIE = "148.3_INIVELNAL_DICI_M_26"
 IPC_URLS = [
-    "https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&format=csv&limit=5000",
-    "https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&format=csv&limit=1000&start_date=2016-12-01",
+    f"https://apis.datos.gob.ar/series/api/series/?ids={IPC_SERIE}&format=csv&limit=1000&start_date=2016-12-01",
+    "https://infra.datos.gob.ar/catalog/sspm/dataset/145/distribution/145.3/download/"
+    "indice-precios-al-consumidor-nivel-general-base-diciembre-2016-mensual.csv",
+    f"https://apis.datos.gob.ar/series/api/series/?ids={IPC_SERIE}&format=csv&limit=5000",
 ]
 BCRA_BASES = [
     "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias",
@@ -38,17 +42,29 @@ BCRA_VARS = {
 }
 
 
-def get(url, **kw):
+def get(url, intentos=3, **kw):
+    """GET con reintentos (datos.gob.ar a veces tarda o corta)."""
+    for n in range(intentos):
+        try:
+            return _get(url, **kw)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            print(f"::warning::intento {n + 1} de {intentos} falló ({url}): {e}")
+            if n == intentos - 1:
+                raise
+            time.sleep(10 * (n + 1))
+
+
+def _get(url, **kw):
     """GET con reintento sin verificar el certificado solo para el BCRA,
     cuyo certificado suele venir sin la cadena intermedia (los datos son públicos)."""
     try:
-        r = requests.get(url, headers=UA, timeout=60, **kw)
+        r = requests.get(url, headers=UA, timeout=180, **kw)
     except requests.exceptions.SSLError:
         if "bcra.gob.ar" not in url:
             raise
         print(f"::warning::Certificado del BCRA no verificable; se reintenta sin verificar: {url}")
         warnings.filterwarnings("ignore")
-        r = requests.get(url, headers=UA, timeout=60, verify=False, **kw)
+        r = requests.get(url, headers=UA, timeout=180, verify=False, **kw)
     r.raise_for_status()
     return r
 
@@ -58,12 +74,16 @@ def ipc():
     for url in IPC_URLS:
         try:
             texto = get(url).text
-            filas = list(csv.reader(io.StringIO(texto)))
+            filas = list(csv.reader(io.StringIO(texto.lstrip("\ufeff"))))
+            cab = [c.strip().lower() for c in filas[0]]
+            col = next((i for i, c in enumerate(cab) if c in (IPC_SERIE.lower(), "ipc_ng_nacional", "ipc_nivel_general_nacional")), None)
+            if col is None:
+                col = next((i for i, c in enumerate(cab) if "nacional" in c), 1)
             niveles = []
             for f in filas[1:]:
-                if len(f) < 2 or not f[1].strip():
+                if len(f) <= col or not f[col].strip():
                     continue
-                niveles.append((f[0][:7], float(f[1])))
+                niveles.append((f[0][:7], float(f[col])))
             niveles.sort()
             if len(niveles) < 24:
                 raise ValueError(f"muy pocos datos ({len(niveles)})")
